@@ -3,7 +3,7 @@ import { createStore } from './store.js';
 
 const $app = document.getElementById('app');
 const $layer = document.getElementById('layer');
-const TABS = ['today', 'tasks', 'workouts', 'weight', 'money'];
+const TABS = ['today', 'tasks', 'workouts', 'weight', 'money', 'calendar'];
 const CATS = ['Food', 'Transport', 'School', 'Load/Data', 'Fun', 'Other'];
 
 const ui = {
@@ -14,6 +14,8 @@ const ui = {
   woDone: false,
   expCat: 'Food',
   range: 30,
+  calMonth: L.todayStr().slice(0, 7),
+  calDay: L.todayStr(),
   modal: null, // { kind, ...data }
   focusPick: false,
 };
@@ -96,7 +98,7 @@ function render() {
   pendingRender = false;
   const active = document.activeElement?.id;
   const saved = snapshotInputs();
-  const views = { today: vToday, tasks: vTasks, workouts: vWorkouts, weight: vWeight, money: vMoney };
+  const views = { today: vToday, tasks: vTasks, workouts: vWorkouts, weight: vWeight, money: vMoney, calendar: vCalendar };
   $app.innerHTML = views[ui.tab]();
   document.querySelectorAll('#tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === ui.tab));
   renderLayer(saved);
@@ -202,7 +204,7 @@ function vToday() {
           ${wp.toGo != null ? `<br><span class="mute">${wp.toGo > 0 ? wp.toGo + ' kg to goal' : 'Goal reached! 🎉'}</span>` : ''}</div></div>
           ${wp.pct != null ? `<div class="bar"><i style="width:${wp.pct}%"></i></div>` : ''}` : `<p class="mute small" style="margin:8px 0">Log your first weigh-in to start your trend.</p>`}
       <form class="row" data-form="quick-weight" style="margin-top:12px">
-        <input id="qWeight" type="number" inputmode="decimal" step="0.1" min="20" max="400" placeholder="Today’s weight (kg)" required>
+        <input id="qWeight" enterkeyhint="done" type="number" inputmode="decimal" step="0.1" min="20" max="400" placeholder="Today’s weight (kg)" required>
         <button class="btn-acc">Log</button>
       </form>
     </div>
@@ -214,7 +216,7 @@ function vToday() {
           <div style="text-align:right" class="small"><span class="acc num">${m(ps.safePerDay)}</span>/day safe<br><span class="mute num">${m(ps.spentToday)} spent today</span></div></div>
           ${ps.spentToday > ps.safePerDay && ps.safePerDay >= 0 && ps.spentToday > 0 ? `<p class="small amber">Over today’s safe amount. Go easy tomorrow.</p>` : ''}
         <form class="row" data-form="quick-expense" style="margin-top:12px">
-          <input id="qExpense" type="number" inputmode="decimal" step="0.01" min="0.01" placeholder="Spent (${esc(cur())})" required>
+          <input id="qExpense" enterkeyhint="done" type="number" inputmode="decimal" step="0.01" min="0.01" placeholder="Spent (${esc(cur())})" required>
           <select id="qCat" style="width:auto">${CATS.map((c) => `<option ${c === ui.expCat ? 'selected' : ''}>${c}</option>`).join('')}</select>
           <button class="btn-acc">Add</button>
         </form>` : `<p class="mute small" style="margin:8px 0">Set your allowance to see how much you can spend per day.</p>
@@ -264,7 +266,7 @@ function vTasks() {
   <div class="top"><h1>Tasks</h1><span class="chip num">${done}/${list.length} done</span></div>
   ${dayNav('tasks')}
   <form class="card stack" data-form="task">
-    <input id="taskTitle" placeholder="What will you do?" maxlength="140" autocomplete="off" required>
+    <input id="taskTitle" enterkeyhint="send" placeholder="What will you do?" maxlength="140" autocomplete="off" required>
     <div class="seg p">${[1, 2, 3].map((p) => `<button type="button" data-act="pri" data-v="${p}" class="${ui.taskPri === p ? 'on' : ''}">${L.PRIORITIES[p]}</button>`).join('')}</div>
     <button class="btn-acc btn-block">Add task</button>
   </form>
@@ -311,8 +313,8 @@ function vWorkouts() {
   <form class="card stack" data-form="workout">
     <div class="types">${Object.entries(L.WORKOUT_TYPES).map(([k, T]) => `<button type="button" data-act="wotype" data-v="${k}" class="${ui.woType === k ? 'on' : ''}"><span>${T.icon}</span>${T.label}</button>`).join('')}</div>
     <div class="row">
-      <input id="woMin" type="number" inputmode="numeric" min="1" max="600" placeholder="Minutes" style="width:40%">
-      ${ui.woType === 'run' ? `<input id="woKm" type="number" inputmode="decimal" step="0.1" min="0" placeholder="km (optional)">` : `<input id="woNote" maxlength="120" placeholder="${ui.woType === 'gym' ? 'e.g. Push day: bench, OHP' : 'e.g. 3 games with friends'}">`}
+      <input id="woMin" enterkeyhint="done" type="number" inputmode="numeric" min="1" max="600" placeholder="Minutes" style="width:40%">
+      ${ui.woType === 'run' ? `<input id="woKm" enterkeyhint="done" type="number" inputmode="decimal" step="0.1" min="0" placeholder="km (optional)">` : `<input id="woNote" enterkeyhint="done" maxlength="120" placeholder="${ui.woType === 'gym' ? 'e.g. Push day: bench, OHP' : 'e.g. 3 games with friends'}">`}
     </div>
     <div class="seg"><button type="button" data-act="wodone" data-v="0" class="${!ui.woDone ? 'on' : ''}">Plan it</button><button type="button" data-act="wodone" data-v="1" class="${ui.woDone ? 'on' : ''}">Already did it</button></div>
     <button class="btn-acc btn-block">${ui.woDone ? 'Log workout' : 'Add to ' + dayLabel(d).toLowerCase()}</button>
@@ -338,7 +340,7 @@ function vWeight() {
   <form class="card" data-form="weight">
     <div class="row">
       <input id="wDate" type="date" value="${today()}" max="${today()}" style="width:48%">
-      <input id="wKg" type="number" inputmode="decimal" step="0.1" min="20" max="400" placeholder="kg" required>
+      <input id="wKg" enterkeyhint="done" type="number" inputmode="decimal" step="0.1" min="20" max="400" placeholder="kg" required>
       <button class="btn-acc">Save</button>
     </div>
     <p class="mute small" style="margin-top:8px">Weigh in the morning, after the bathroom, before eating, for a fair comparison.</p>
@@ -392,6 +394,70 @@ function chart(ma, goal) {
     <text x="${P.l}" y="${H - 6}" fill="var(--mute)" font-size="10">${shortDate(d0)}</text>
     <text x="${W - P.r}" y="${H - 6}" fill="var(--mute)" font-size="10" text-anchor="end">${shortDate(d1)}</text>
   </svg>${legend}`;
+}
+
+// ---------- CALENDAR ----------
+function vCalendar() {
+  const t = today();
+  const ym = ui.calMonth;
+  const sel = ui.calDay;
+  const idx = L.dayIndex(store.all());
+  const ms = L.monthSummary(idx, ym);
+  const monthName = L.parseDate(ym + '-01').toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  const cells = L.monthGrid(ym).map((d) => {
+    if (!d) return '<span></span>';
+    const x = idx[d];
+    const dots = x ? [
+      x.tasks.some((k) => k.done) ? '<i style="background:var(--acc)"></i>' : '',
+      x.workouts.some((w) => w.done) ? '<i style="background:var(--blue)"></i>' : '',
+      x.weight ? '<i style="background:var(--tx)"></i>' : '',
+      x.spent ? '<i style="background:var(--amber)"></i>' : '',
+    ].join('') : '';
+    const cls = [d === sel ? 'sel' : '', d === t ? 'today' : '', d > t ? 'future' : ''].join(' ');
+    return `<button class="cal-day ${cls}" data-act="cal-day" data-d="${d}" aria-label="${dayLabel(d)}"><span>${Number(d.slice(8))}</span><span class="dots">${dots}</span></button>`;
+  }).join('');
+
+  const x = idx[sel];
+  const cur$ = cur();
+  let detail = '<p class="empty">Nothing logged this day.</p>';
+  if (x) {
+    const parts = [];
+    if (x.tasks.length) parts.push(`<h3 style="margin-top:12px">Tasks · ${x.tasks.filter((k) => k.done).length}/${x.tasks.length} done</h3><ul class="list">${L.sortTasks(x.tasks).map((k) => `<li class="item ${k.done ? 'done' : ''}" style="padding:8px 0"><span>${k.done ? '✅' : '⬜'}</span><span class="title grow">${esc(k.title)}</span><span class="pill p${k.priority}">${L.PRIORITIES[k.priority]}</span></li>`).join('')}</ul>`);
+    if (x.workouts.length) parts.push(`<h3 style="margin-top:12px">Workouts</h3><ul class="list">${x.workouts.map((w) => { const T = L.WORKOUT_TYPES[w.type]; const min = w.actualMin || w.plannedMin; return `<li class="item" style="padding:8px 0"><span>${T.icon}</span><span class="grow">${T.label}${w.done ? '' : ' <span class="mute small">(planned)</span>'}</span><span class="mute small">${[min ? min + ' min' : '', w.distanceKm ? w.distanceKm + ' km' : '', esc(w.note || '')].filter(Boolean).join(' · ')}</span></li>`; }).join('')}</ul>`);
+    if (x.weight) parts.push(`<div class="row between" style="margin-top:12px"><h3>Weight</h3><b class="num">${x.weight} kg</b></div>`);
+    if (x.expenses.length) parts.push(`<div class="row between" style="margin-top:12px"><h3>Spent</h3><b class="num">${L.money(x.spent, cur$)}</b></div><ul class="list">${x.expenses.map((e) => `<li class="item" style="padding:6px 0"><span class="grow small">${esc(e.category)}${e.note ? ' · <span class="mute">' + esc(e.note) + '</span>' : ''}</span><span class="num small">${L.money(e.amount, cur$)}</span></li>`).join('')}</ul>`);
+    if (x.focusMin) parts.push(`<div class="row between" style="margin-top:12px"><h3>Focus</h3><b class="num">🔒 ${x.focusMin} min${x.focusLeaves ? ` <span class="amber small">· left ${x.focusLeaves}×</span>` : ''}</b></div>`);
+    if (parts.length) detail = parts.join('');
+  }
+
+  return `
+  <div class="top"><h1>Calendar</h1>${ym !== t.slice(0, 7) || sel !== t ? `<button class="chip" data-act="cal-today">Today</button>` : ''}</div>
+  <div class="card">
+    <div class="daynav" style="margin-bottom:8px">
+      <button data-act="cal-month" data-n="-1" aria-label="Previous month">‹</button>
+      <label class="d grow" style="margin:0;color:var(--tx);font-size:16px;position:relative">${monthName}
+        <input data-cal-pick type="month" value="${ym}" aria-label="Jump to month" style="position:absolute;inset:0;opacity:0;min-height:0;padding:0"></label>
+      <button data-act="cal-month" data-n="1" aria-label="Next month">›</button>
+    </div>
+    <div class="cal">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((w) => `<span class="wk">${w}</span>`).join('')}${cells}</div>
+    <div class="legend" style="flex-wrap:wrap"><span><i style="background:var(--acc)"></i>Task done</span><span><i style="background:var(--blue)"></i>Workout</span><span><i style="background:var(--tx)"></i>Weigh-in</span><span><i style="background:var(--amber)"></i>Spent</span></div>
+  </div>
+  <div class="card">
+    <h2>${dayLabel(sel)}<span class="mute small" style="font-weight:400"> · ${L.parseDate(sel).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</span></h2>
+    ${detail}
+    ${sel >= t ? `<button class="btn-ghost btn-block" style="margin-top:12px" data-act="cal-plan">+ Plan tasks for this day</button>` : ''}
+  </div>
+  <div class="card">
+    <h3 style="margin-bottom:10px">${monthName} summary</h3>
+    <div class="grid2">
+      <div class="stat"><span class="mute small">Active days</span><b class="num">${ms.activeDays}</b></div>
+      <div class="stat"><span class="mute small">Tasks done</span><b class="num">${ms.tasksDone}<span class="mute small">/${ms.tasksTotal}</span></b></div>
+      <div class="stat"><span class="mute small">Workouts</span><b class="num">${ms.workouts}<span class="mute small"> · ${ms.workoutMin} min</span></b></div>
+      <div class="stat"><span class="mute small">Weight change</span><b class="num ${ms.wChange < 0 ? 'acc' : ms.wChange > 0 ? 'red' : ''}">${ms.wChange == null ? '–' : (ms.wChange > 0 ? '+' : '') + ms.wChange + ' kg'}</b></div>
+      <div class="stat"><span class="mute small">Spent</span><b class="num">${L.money(ms.spent, cur$)}</b></div>
+      <div class="stat"><span class="mute small">Focus</span><b class="num">${Math.round(ms.focusMin / 6) / 10} h</b></div>
+    </div>
+  </div>`;
 }
 
 // ---------- MONEY ----------
@@ -448,9 +514,9 @@ function vMoney() {
   </div>
   <form class="card stack" data-form="expense">
     <h3>Add expense</h3>
-    <div class="row"><input id="eAmt" type="number" inputmode="decimal" step="0.01" min="0.01" placeholder="Amount (${esc(cur())})" required><input id="eDate" type="date" value="${t}" max="${t}" style="width:45%"></div>
+    <div class="row"><input id="eAmt" enterkeyhint="done" type="number" inputmode="decimal" step="0.01" min="0.01" placeholder="Amount (${esc(cur())})" required><input id="eDate" type="date" value="${t}" max="${t}" style="width:45%"></div>
     <div class="row wrap">${CATS.map((c) => `<button type="button" class="chip ${ui.expCat === c ? 'ok' : ''}" style="min-height:36px;font-size:14px;${ui.expCat === c ? 'border-color:var(--acc)' : ''}" data-act="cat" data-v="${c}">${c}</button>`).join('')}</div>
-    <input id="eNote" maxlength="80" placeholder="Note (optional): e.g. lunch, jeep fare">
+    <input id="eNote" enterkeyhint="done" maxlength="80" placeholder="Note (optional): e.g. lunch, jeep fare">
     <button class="btn-acc btn-block">Add expense</button>
   </form>
   ${cats.length ? `<div class="card"><h3>Where it went</h3>${cats.map(([c, v]) => `<div style="margin-top:10px"><div class="row between small"><span>${esc(c)}</span><span class="num">${m(v)}</span></div><div class="bar" style="height:8px;margin-top:4px"><i style="width:${(v / maxCat) * 100}%"></i></div></div>`).join('')}</div>` : ''}
@@ -561,12 +627,38 @@ function vFocus(f) {
       <div class="row" style="width:100%;max-width:360px">${[15, 25, 50].map((n) => `<button class="grow ${n === 25 ? 'btn-acc' : ''}" data-act="focus-start" data-n="${n}">${n} min</button>`).join('')}</div>
       <button class="btn-ghost" data-act="focus-cancel">Not now</button></div>`;
   }
+  const leaves = f.leaves || 0;
   return `<div class="focus">
     <p class="mute">Locked in${f.task ? ` on <b style="color:var(--tx)">${esc(f.task)}</b>` : ''}</p>
     <div class="clock" id="clock">--:--</div>
     <p class="why">“${esc(s.why)}”</p>
+    <p class="small ${leaves ? 'amber' : 'mute'}">${leaves ? `You left the app ${leaves} time${leaves > 1 ? 's' : ''}. Stay with it.` : 'Leaving the app gets counted.'}</p>
     <button class="btn-ghost" data-act="focus-stop">End session</button></div>`;
 }
+
+// A web app can't block other apps; it can stay full-screen, keep the screen on, and count every exit.
+let wakeLock = null;
+async function lockScreenOn() {
+  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* not supported or denied */ }
+}
+function releaseFocusMode() {
+  wakeLock?.release?.().catch(() => {});
+  wakeLock = null;
+  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+}
+document.addEventListener('visibilitychange', () => {
+  const f = getFocus();
+  if (!f || Date.now() >= f.end) return;
+  if (document.visibilityState === 'hidden') {
+    f.leaves = (f.leaves || 0) + 1;
+    localStorage.setItem(FKEY, JSON.stringify(f));
+  } else {
+    lockScreenOn(); // the browser drops the wake lock when the app is hidden
+    renderLayer();
+    navigator.vibrate?.(200);
+    toast(`👀 Left ${f.leaves} time${f.leaves > 1 ? 's' : ''}. Back to it!`);
+  }
+});
 function tickFocus() {
   clearInterval(focusTimer);
   const step = () => {
@@ -582,11 +674,13 @@ function tickFocus() {
 }
 function finishFocus(minutes) {
   clearInterval(focusTimer);
+  const leaves = getFocus()?.leaves || 0;
   localStorage.removeItem(FKEY);
-  if (minutes >= 5) store.put({ id: L.uid(), kind: 'focus', date: today(), minutes, createdAt: Date.now() });
+  releaseFocusMode();
+  if (minutes >= 5) store.put({ id: L.uid(), kind: 'focus', date: today(), minutes, leaves, createdAt: Date.now() });
   navigator.vibrate?.([200, 100, 200]);
   render();
-  toast(minutes >= 5 ? `🔥 ${minutes} min locked in` : 'Session ended');
+  toast(minutes >= 5 ? `🔥 ${minutes} min locked in${leaves ? ` · left ${leaves}×` : ' · no exits!'}` : 'Session ended');
 }
 
 // ---------- actions ----------
@@ -629,6 +723,10 @@ const actions = {
   },
   'wo-edit': (el) => { ui.modal = { kind: 'wo-edit', id: el.dataset.id }; renderLayer(); },
   range: (el) => { ui.range = Number(el.dataset.v); render(); },
+  'cal-day': (el) => { ui.calDay = el.dataset.d; render(); },
+  'cal-month': (el) => setCalMonth(L.addMonths(ui.calMonth, Number(el.dataset.n))),
+  'cal-today': () => { ui.calMonth = today().slice(0, 7); ui.calDay = today(); render(); },
+  'cal-plan': () => { ui.day.tasks = ui.calDay; go('tasks'); },
   cat: (el) => { ui.expCat = el.dataset.v; render(); },
   pfill: (el) => {
     const p = el.dataset.p;
@@ -676,9 +774,11 @@ const actions = {
   'focus-start': (el) => {
     const n = Number(el.dataset.n);
     const top = L.sortTasks(store.all('task').filter((t) => t.date === today() && !t.done))[0];
-    localStorage.setItem(FKEY, JSON.stringify({ end: Date.now() + n * 60000, minutes: n, start: Date.now(), task: top?.title || '' }));
+    localStorage.setItem(FKEY, JSON.stringify({ end: Date.now() + n * 60000, minutes: n, start: Date.now(), task: top?.title || '', leaves: 0 }));
     ui.focusPick = false;
     renderLayer();
+    document.documentElement.requestFullscreen?.().catch(() => {});
+    lockScreenOn();
   },
   'focus-stop': () => {
     const f = getFocus();
@@ -802,6 +902,16 @@ document.addEventListener('submit', (e) => {
   if (!f) return;
   e.preventDefault();
   forms[f.dataset.form]?.(f, e);
+});
+// switching month keeps the selected day if it's in that month, else picks today or the 1st
+function setCalMonth(ym) {
+  if (!/^\d{4}-\d{2}$/.test(ym)) return;
+  ui.calMonth = ym;
+  if (!ui.calDay.startsWith(ym)) ui.calDay = today().startsWith(ym) ? today() : ym + '-01';
+  render();
+}
+document.addEventListener('change', (e) => {
+  if ('calPick' in e.target.dataset) { e.target.blur(); setCalMonth(e.target.value); }
 });
 document.addEventListener('change', async (e) => {
   if (e.target.id !== 'restoreFile') return;

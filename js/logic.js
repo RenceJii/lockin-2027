@@ -157,5 +157,65 @@ export function validateBackup(obj) {
   return { ok: true };
 }
 
+// ---------- calendar ----------
+
+// Group everything by date: { 'YYYY-MM-DD': { tasks, workouts, weight, expenses, spent, focusMin } }
+export function dayIndex(items) {
+  const idx = {};
+  const day = (d) => (idx[d] ||= { tasks: [], workouts: [], weight: null, expenses: [], spent: 0, focusMin: 0, focusLeaves: 0 });
+  for (const it of items) {
+    if (!it.date) continue;
+    const d = day(it.date);
+    if (it.kind === 'task') d.tasks.push(it);
+    else if (it.kind === 'workout') d.workouts.push(it);
+    else if (it.kind === 'weight') d.weight = Number(it.kg);
+    else if (it.kind === 'expense') { d.expenses.push(it); d.spent = round2(d.spent + Number(it.amount || 0)); }
+    else if (it.kind === 'focus') { d.focusMin += Number(it.minutes || 0); d.focusLeaves += Number(it.leaves || 0); }
+  }
+  return idx;
+}
+
+// Month grid starting Monday: array of 'YYYY-MM-DD' or null for leading blanks. ym = 'YYYY-MM'.
+export function monthGrid(ym) {
+  const [y, m] = ym.split('-').map(Number);
+  const first = todayStr(new Date(y, m - 1, 1));
+  const days = new Date(y, m, 0).getDate();
+  const lead = (parseDate(first).getDay() + 6) % 7; // Mon=0
+  const out = Array(lead).fill(null);
+  for (let i = 0; i < days; i++) out.push(addDays(first, i));
+  return out;
+}
+
+export function addMonths(ym, n) {
+  const [y, m] = ym.split('-').map(Number);
+  const d = new Date(y, m - 1 + n, 1);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+}
+
+// Totals for one month, for reading your history later.
+export function monthSummary(idx, ym) {
+  let tasksDone = 0, tasksTotal = 0, workouts = 0, workoutMin = 0, spent = 0, focusMin = 0, activeDays = 0;
+  const weights = [];
+  for (const [d, x] of Object.entries(idx)) {
+    if (!d.startsWith(ym)) continue;
+    tasksTotal += x.tasks.length;
+    tasksDone += x.tasks.filter((t) => t.done).length;
+    const done = x.workouts.filter((w) => w.done);
+    workouts += done.length;
+    workoutMin += done.reduce((s, w) => s + Number(w.actualMin || w.plannedMin || 0), 0);
+    spent += x.spent;
+    focusMin += x.focusMin;
+    if (x.weight) weights.push([d, x.weight]);
+    if (x.tasks.some((t) => t.done) || done.length || x.focusMin) activeDays++;
+  }
+  weights.sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  const wStart = weights.length ? weights[0][1] : null;
+  const wEnd = weights.length ? weights[weights.length - 1][1] : null;
+  return {
+    tasksDone, tasksTotal, workouts, workoutMin, spent: round2(spent), focusMin, activeDays,
+    wStart, wEnd, wChange: weights.length > 1 ? round1(wEnd - wStart) : null,
+  };
+}
+
 const round2 = (n) => Math.round(n * 100) / 100;
 const round1 = (n) => Math.round(n * 10) / 10;

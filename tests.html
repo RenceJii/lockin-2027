@@ -89,5 +89,32 @@ eq('backup bad', L.validateBackup({ foo: 1 }).ok, false);
 eq('backup good', L.validateBackup({ app: 'lockin-2027', items: [{ id: 'x', kind: 'task' }] }).ok, true);
 eq('backup broken item', L.validateBackup({ app: 'lockin-2027', items: [{ kind: 'task' }] }).ok, false);
 
+// calendar
+const g = L.monthGrid('2026-12');
+eq('monthGrid Dec 2026 starts Tue → 1 blank', g.slice(0, 2), [null, '2026-12-01']);
+eq('monthGrid length', g.length, 1 + 31);
+eq('monthGrid Feb 2027 (Mon start, 28 days)', [L.monthGrid('2027-02')[0], L.monthGrid('2027-02').length], ['2027-02-01', 28]);
+eq('addMonths year wrap', [L.addMonths('2026-12', 1), L.addMonths('2027-01', -1)], ['2027-01', '2026-12']);
+const cal = [
+  { kind: 'task', date: '2026-12-03', done: true, doneOn: '2026-12-03' },
+  { kind: 'task', date: '2026-12-03', done: false },
+  { kind: 'workout', date: '2026-12-04', done: true, actualMin: 40, type: 'run' },
+  { kind: 'workout', date: '2026-12-05', done: false, plannedMin: 60, type: 'gym' },
+  { kind: 'weight', date: '2026-12-01', kg: 82 },
+  { kind: 'weight', date: '2026-12-20', kg: 80.6 },
+  { kind: 'expense', date: '2026-12-03', amount: 100.5 },
+  { kind: 'expense', date: '2026-12-03', amount: 50 },
+  { kind: 'focus', date: '2026-12-03', minutes: 25 },
+  { kind: 'expense', date: '2027-01-02', amount: 999 },
+  { kind: 'period', amount: 5000, start: '2026-12-01', end: '2026-12-31' },
+];
+const idx = L.dayIndex(cal);
+eq('dayIndex day', [idx['2026-12-03'].tasks.length, idx['2026-12-03'].spent, idx['2026-12-03'].focusMin], [2, 150.5, 25]);
+eq('dayIndex weight', idx['2026-12-01'].weight, 82);
+eq('dayIndex focus exits', L.dayIndex([{ kind: 'focus', date: '2026-12-09', minutes: 25, leaves: 2 }, { kind: 'focus', date: '2026-12-09', minutes: 15 }])['2026-12-09'].focusLeaves, 2);
+eq('dayIndex skips undated (periods)', Object.keys(idx).length, 6);
+eq('monthSummary', L.monthSummary(idx, '2026-12'), { tasksDone: 1, tasksTotal: 2, workouts: 1, workoutMin: 40, spent: 150.5, focusMin: 25, activeDays: 2, wStart: 82, wEnd: 80.6, wChange: -1.4 });
+eq('monthSummary empty month', L.monthSummary(idx, '2025-01').tasksTotal, 0);
+
 out.insertAdjacentHTML('afterbegin', `<h3 id="summary" class="${fail ? 'bad' : 'ok'}">${pass} passed, ${fail} failed</h3>`);
 </script></body></html>

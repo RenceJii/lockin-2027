@@ -119,8 +119,20 @@ nav.tabs {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
   height: calc(var(--nav-h) + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);
   background: rgba(11, 13, 16, .94); backdrop-filter: blur(10px); border-top: 1px solid var(--line);
-  display: grid; grid-template-columns: repeat(5, 1fr);
+  display: grid; grid-template-columns: repeat(6, 1fr);
 }
+nav.tabs a span { padding: 2px 10px !important; }
+
+/* calendar */
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cal .wk { text-align: center; font-size: 11px; color: var(--mute); padding: 4px 0; }
+.cal-day { min-height: 46px; padding: 4px 0; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; font-size: 14px; font-weight: 600; background: var(--s2); }
+.cal-day.future { opacity: .5; }
+.cal-day.today { border-color: var(--acc); color: var(--acc); }
+.cal-day.sel { background: var(--acc); color: var(--acc-ink); border-color: var(--acc); opacity: 1; }
+.cal-day .dots { display: flex; gap: 2px; min-height: 5px; }
+.cal-day .dots i { width: 5px; height: 5px; border-radius: 50%; }
+.cal-day.sel .dots i { outline: 1px solid var(--acc-ink); }
 nav.tabs a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--mute); text-decoration: none; font-size: 11px; font-weight: 600; }
 nav.tabs a span { font-size: 20px; filter: grayscale(1) opacity(.7); }
 nav.tabs a.on { color: var(--acc); }
