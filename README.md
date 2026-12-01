@@ -25,3 +25,4 @@ Tasks, workouts, weight and allowance in one phone app. Works offline, syncs bet
 | `js/firebase-config.js` | Firebase project connection (public by design) |
 | `firestore.rules` | Database security: only you can read/write your data |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline and install |
+| `guard/` | **Lock In Guard** Android app (Java, no dependencies): blocks other apps during focus. Build: `powershell -ExecutionPolicy Bypass -File guard\build.ps1` → `guard/LockInGuard.apk` |

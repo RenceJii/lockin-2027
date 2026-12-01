@@ -8,7 +8,19 @@ App: https://rencejii.github.io/lockin-2027/
 3. In ⚙️ fill in your name, "why", goal weight, workouts per week. Save.
 4. Set your allowance on the **Money** tab.
 5. On your PC: open the same link → **Install** → ⚙️ → **Sign in** (same email/password).
-6. Optional but strong: turn on Huawei **Pin screen** (Settings → Security → More settings) for focus sessions.
+6. Install **Lock In Guard** (blocks social apps during focus), see below.
+
+## Lock In Guard (phone only, 5 minutes, once)
+1. On your phone open **https://rencejii.github.io/lockin-2027/guard/LockInGuard.apk** → Download → Open.
+   If asked, allow your browser to **install unknown apps**, then **Install**.
+2. Open **Lock In Guard** and tap the 3 steps it shows (Accessibility → Lock In Guard → On; Display over other apps; Battery).
+3. Huawei: Settings → Battery → **App launch** → Lock In Guard → **Manage manually** (all 3 on).
+4. In the Lock In app: ⚙️ → tick **Use Guard on this phone**.
+
+From now on **🔒 Lock In** opens Guard. During a session:
+- your screen is pinned; opening TikTok/Facebook/Instagram/YouTube or anything else **vibrates and brings you back**
+- every escape attempt is counted and **saved to your history automatically** (Calendar shows "left 2×")
+- calls and the lock screen still work; **End early** unlocks after a 5-second wait
 
 ## Every day (2 minutes)
 - Morning: weigh in on **Today** → type the kg → Log. Add 1–3 **Must** tasks.

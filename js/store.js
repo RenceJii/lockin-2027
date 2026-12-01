@@ -33,6 +33,7 @@ export function createStore(onChange) {
     user: null, // { uid, email }
     syncing: false, // writes not yet confirmed by the server
     ready: false,
+    authKnown: false, // true once we know signed-in vs local (so writes go to the right place)
   };
   let items = new Map();
   let settings = { ...DEFAULT_SETTINGS };
@@ -136,6 +137,7 @@ export function createStore(onChange) {
     try { since = apply((await fb.F.getDocsFromCache(itemsCol())).docs); } catch { /* no cache yet */ }
     if (my !== session) return;
     state.ready = true;
+    state.authKnown = true;
     notify();
 
     // 2) First time on this device (or cache cleared): read everything once and stamp old records.
@@ -190,6 +192,7 @@ export function createStore(onChange) {
     state.user = null;
     loadLocal();
     state.ready = true;
+    state.authKnown = true;
     notify();
   }
 
@@ -199,6 +202,7 @@ export function createStore(onChange) {
     async init() {
       loadLocal();
       state.ready = true;
+      if (!firebaseConfig) state.authKnown = true;
       notify();
       if (!firebaseConfig) return;
       try {
@@ -206,6 +210,7 @@ export function createStore(onChange) {
         fb.A.onAuthStateChanged(fb.auth, (user) => (user ? startCloud(user) : stopCloud()));
       } catch (e) {
         state.cloudAvailable = false;
+        state.authKnown = true;
         state.cloudError = 'Could not load sync (offline on first launch?). Using this device only for now.';
         notify();
       }

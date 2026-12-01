@@ -21,7 +21,11 @@ const ui = {
 };
 
 let pendingRender = false;
-const store = createStore(() => scheduleRender());
+let pendingGuardResult = null; // saved once we know whether you're signed in, so it lands in the right place
+const store = createStore(() => { flushGuard(); scheduleRender(); });
+function flushGuard() {
+  if (pendingGuardResult && store.state.authKnown) { const q = pendingGuardResult; pendingGuardResult = null; saveGuardResult(q); }
+}
 
 // ---------- helpers ----------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -574,6 +578,11 @@ function vSettings() {
   }
   return `<div class="row between"><h2>Settings</h2><button class="icon-btn" data-act="close" aria-label="Close">✕</button></div>
   <div class="card" style="margin-top:14px"><h3 style="margin-bottom:10px">Sync account</h3>${account}</div>
+  <div class="card"><h3 style="margin-bottom:10px">Lock In Guard (Android)</h3>
+    <p class="mute small" style="margin-bottom:10px">A small app that blocks TikTok, Facebook, Instagram, YouTube and every other app during a focus session: the phone vibrates and brings you back.
+      <a href="guard/LockInGuard.apk" download style="color:var(--acc)">Download the app</a></p>
+    <label class="row" style="color:var(--tx);font-size:16px;margin:0"><input type="checkbox" data-act="guard-toggle" style="width:22px;min-height:22px" ${useGuard() ? 'checked' : ''}> Use Guard on this phone</label>
+  </div>
   <form class="card" data-form="settings">
     <h3 style="margin-bottom:10px">You & your 2027 goals</h3>
     <div class="field"><label for="sName">Your name</label><input id="sName" maxlength="30" value="${esc(s.name)}"></div>
@@ -762,6 +771,10 @@ const actions = {
     if (!email) { msg.textContent = 'Type your email first.'; return; }
     try { await store.resetPassword(email); msg.textContent = 'Reset email sent. Check your inbox.'; } catch (e) { msg.textContent = authError(e); }
   },
+  'guard-toggle': (el) => {
+    if (el.checked) localStorage.setItem(GUARD_KEY, '1'); else localStorage.removeItem(GUARD_KEY);
+    toast(el.checked ? '🔒 Lock In now opens Guard' : 'Lock In runs in the app again');
+  },
   'cloud-backup': async (el) => {
     el.disabled = true; el.textContent = 'Backing up…';
     try { await store.backupToCloud(); ui.cloudList = null; toast('☁️ Backup saved'); }
@@ -791,6 +804,13 @@ const actions = {
   'focus-cancel': () => { ui.focusPick = false; renderLayer(); },
   'focus-start': (el) => {
     const n = Number(el.dataset.n);
+    if (useGuard()) {
+      // Android: the Guard app runs the session (pins the screen, blocks apps) and sends the result back
+      ui.focusPick = false;
+      renderLayer();
+      location.href = `lockinguard://focus?m=${n}&ret=${encodeURIComponent(location.origin + location.pathname)}`;
+      return;
+    }
     const top = L.sortTasks(store.all('task').filter((t) => t.date === today() && !t.done))[0];
     localStorage.setItem(FKEY, JSON.stringify({ end: Date.now() + n * 60000, minutes: n, start: Date.now(), task: top?.title || '', leaves: 0 }));
     ui.focusPick = false;
@@ -950,7 +970,27 @@ document.addEventListener('change', async (e) => {
 });
 
 // ---------- routing & boot ----------
+// Guard (Android app) setting is per device: on for the phone, off for the PC.
+const GUARD_KEY = 'lockin.useGuard';
+const useGuard = () => localStorage.getItem(GUARD_KEY) === '1';
+
+// Result sent back by Guard: #guard-done?s=<start ms>&m=<minutes>&a=<escape attempts>
+function saveGuardResult(query) {
+  const p = new URLSearchParams(query);
+  const s = Number(p.get('s')), m = Number(p.get('m')), a = Number(p.get('a'));
+  if (!(s > 1e12 && s <= Date.now() && m >= 0 && m <= 180 && a >= 0 && a < 10000)) return;
+  const id = 'g-' + s; // same session twice → saved once
+  if (m >= 5 && !store.get(id)) store.put({ id, kind: 'focus', date: L.todayStr(new Date(s)), minutes: Math.floor(m), leaves: Math.floor(a), createdAt: s });
+  toast(m >= 5 ? `🔥 ${Math.floor(m)} min locked in${a ? ` · ${a} escape attempts` : ' · no escapes!'}` : 'Session ended');
+}
+
 function route() {
+  if (location.hash.startsWith('#guard-done?')) {
+    const q = location.hash.slice('#guard-done?'.length);
+    history.replaceState(null, '', location.pathname + '#today');
+    pendingGuardResult = q;
+    setTimeout(flushGuard, 0); // app already open and signed in
+  }
   const h = location.hash.slice(1);
   ui.tab = TABS.includes(h) ? h : 'today';
   ui.modal = null;
