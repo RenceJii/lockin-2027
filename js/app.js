@@ -286,8 +286,7 @@ function vTasks() {
       <button class="pill p${x.priority}" style="border:0;min-height:0" data-act="task-pri" data-id="${x.id}" title="Change priority">${L.PRIORITIES[x.priority]}</button>
       <button class="icon-btn" data-act="del" data-id="${x.id}" aria-label="Delete">✕</button>
     </li>`).join('')}</ul>` : `<p class="empty">Nothing planned for ${dayLabel(d).toLowerCase()}. Add your Must-do first.</p>`}
-  </div>
-  <p class="mute small" style="margin-top:12px">Tip: keep 1–3 “Must” tasks per day. Finish those before anything else.</p>`;
+  </div>`;
 }
 
 // ---------- WORKOUTS ----------
@@ -298,7 +297,6 @@ function vWorkouts() {
   const week = L.weekWorkoutStats(all, t);
   const target = Number(S().weeklyTarget) || 4;
   const list = all.filter((w) => w.date === d).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-  const recent = all.filter((w) => w.done).sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 8);
   return `
   <div class="top"><h1>Workouts</h1><span class="chip num">${week.count}/${target} this week</span></div>
   <div class="card">
@@ -323,11 +321,7 @@ function vWorkouts() {
   </form>
   <div class="card">
     ${list.length ? `<ul class="list">${list.map((w) => woRow(w).replace('</li>', `<button class="icon-btn" data-act="wo-edit" data-id="${w.id}" aria-label="Edit">✎</button><button class="icon-btn" data-act="del" data-id="${w.id}" aria-label="Delete">✕</button></li>`)).join('')}</ul>` : `<p class="empty">No workout on ${dayLabel(d).toLowerCase()}. Even 20 minutes counts.</p>`}
-  </div>
-  ${recent.length ? `<div class="section-title"><h2>Recent</h2></div><div class="card"><ul class="list">${recent.map((w) => {
-    const T = L.WORKOUT_TYPES[w.type];
-    return `<li class="item"><span style="font-size:20px">${T.icon}</span><div class="grow"><div>${T.label}</div><div class="mute small">${[w.actualMin || w.plannedMin ? (w.actualMin || w.plannedMin) + ' min' : '', w.distanceKm ? w.distanceKm + ' km' : '', esc(w.note || '')].filter(Boolean).join(' · ')}</div></div><span class="mute small">${dayLabel(w.date)}</span></li>`;
-  }).join('')}</ul></div>` : ''}`;
+  </div>`;
 }
 
 // ---------- WEIGHT ----------
@@ -336,7 +330,7 @@ function vWeight() {
   const ws = store.all('weight');
   const wp = L.weightProgress(ws, s);
   const ma = L.movingAvg(ws);
-  const hist = [...ma].reverse().slice(0, 10);
+  const hist = [...ma].reverse().slice(0, 5); // enough to fix a typo; full history is in Calendar
   return `
   <div class="top"><h1>Weight</h1>${s.goalKg ? `<span class="chip">Goal ${esc(s.goalKg)} kg</span>` : `<button class="chip" data-act="settings">Set goal</button>`}</div>
   <form class="card" data-form="weight">
@@ -344,9 +338,7 @@ function vWeight() {
       <input id="wDate" type="date" value="${today()}" max="${today()}" style="width:48%">
       <input id="wKg" enterkeyhint="done" type="number" inputmode="decimal" step="0.1" min="20" max="400" placeholder="kg" required>
       <button class="btn-acc">Save</button>
-    </div>
-    <p class="mute small" style="margin-top:8px">Weigh in the morning, after the bathroom, before eating, for a fair comparison.</p>
-  </form>
+    </div>  </form>
   ${wp ? `<div class="card">
     <div class="grid2" style="grid-template-columns:repeat(4,1fr)">
       <div class="stat"><span class="mute small">Start</span><b class="num">${wp.start}</b></div>
@@ -499,7 +491,6 @@ function vMoney() {
   const list = exps.filter((e) => e.periodId === p.id).sort((a, b) => (a.date === b.date ? (b.createdAt || 0) - (a.createdAt || 0) : a.date < b.date ? 1 : -1));
   const cats = Object.entries(s.byCategory).sort((a, b) => b[1] - a[1]);
   const maxCat = cats.length ? cats[0][1] : 1;
-  const past = periods.filter((x) => x.id !== p.id).sort((a, b) => (a.start < b.start ? 1 : -1)).slice(0, 12); // older ones: Calendar
   return `
   <div class="top"><h1>Money</h1><span class="chip">${shortDate(p.start)} – ${shortDate(p.end)}</span></div>
   <div class="card hero">
@@ -525,11 +516,7 @@ function vMoney() {
   <div class="card"><h3>Expenses (${list.length})</h3>
     ${list.length ? `<ul class="list">${list.map((e) => `<li class="item"><div class="grow"><div>${esc(e.category)}${e.note ? ` · <span class="mute">${esc(e.note)}</span>` : ''}</div><div class="mute small">${dayLabel(e.date)}</div></div><b class="num">${m(e.amount)}</b><button class="icon-btn" data-act="del" data-id="${e.id}" aria-label="Delete">✕</button></li>`).join('')}</ul>` : `<p class="empty">No expenses yet. Log every peso, even small ones.</p>`}
   </div>
-  <div class="row" style="margin-top:12px"><button class="grow" data-act="new-period">New allowance period</button><button data-act="edit-period" data-id="${p.id}">Edit</button></div>
-  ${past.length ? `<div class="section-title"><h2>Past periods</h2></div><div class="card"><ul class="list">${past.map((x) => {
-    const ss = L.periodSummary(x, exps, t);
-    return `<li class="item"><div class="grow"><div>${shortDate(x.start)} – ${shortDate(x.end)}</div><div class="mute small">spent ${m(ss.spent)} of ${m(x.amount)}</div></div><b class="num ${ss.left < 0 ? 'red' : 'acc'}">${ss.left < 0 ? '−' + m(-ss.left) : '+' + m(ss.left)}</b></li>`;
-  }).join('')}</ul></div>` : ''}`;
+  <div class="row" style="margin-top:12px"><button class="grow" data-act="new-period">New allowance period</button><button data-act="edit-period" data-id="${p.id}">Edit</button></div>`;
 }
 
 // ---------- MODALS ----------
@@ -610,13 +597,10 @@ function vSettings() {
     <div class="row"><button class="grow" data-act="backup">⬇ Download backup</button><label class="btn grow" style="text-align:center;margin:0;color:var(--tx);font-size:16px;display:flex;align-items:center;justify-content:center">⬆ Restore<input id="restoreFile" type="file" accept=".json,application/json" hidden></label></div>
   </div>
   <div class="card small"><h3 style="margin-bottom:10px">Status</h3>
-    <p>${store.storageWorks() ? '✅ Saving works on this device' : '❌ This browser blocks saving (private mode?). Data will be lost.'}</p>
-    <p>${installed ? '✅ Installed as an app' : '➖ Not installed yet: use your browser menu → “Add to home screen” / “Install”'}</p>
-    <p>${swReady ? '✅ Ready to work offline' : '➖ Offline mode activates after the next reload'}</p>
-    <p>${navigator.onLine ? '✅ Online' : '📴 Offline right now (still works)'}</p>
-    <p>${st.mode === 'cloud' ? '☁️ Syncing with your account' : '📱 Data stored on this device only'}</p>
-  </div>
-  <p class="mute small" style="text-align:center;margin-top:12px">Lock In 2027 · v1</p>`;
+    ${store.storageWorks() ? '' : '<p>❌ This browser blocks saving (private mode?). Data will be lost.</p>'}
+    <p>${installed ? '✅ Installed as an app' : '➖ Not installed: browser menu → “Add to home screen”'}</p>
+    <p>${swReady ? '✅ Works offline' : '➖ Offline mode starts after the next open'}</p>
+  </div>`;
 }
 
 // ---------- FOCUS (Lock In) ----------
@@ -640,7 +624,7 @@ function vFocus(f) {
     <p class="mute">Locked in${f.task ? ` on <b style="color:var(--tx)">${esc(f.task)}</b>` : ''}</p>
     <div class="clock" id="clock">--:--</div>
     <p class="why">“${esc(s.why)}”</p>
-    <p class="small ${leaves ? 'amber' : 'mute'}">${leaves ? `You left the app ${leaves} time${leaves > 1 ? 's' : ''}. Stay with it.` : 'Leaving the app gets counted.'}</p>
+    <p class="small ${leaves ? 'amber' : 'mute'}">${leaves ? `You left the app ${leaves} time${leaves > 1 ? 's' : ''}. Stay with it.` : 'The screen stays on. Switching apps or turning the screen off counts as leaving.'}</p>
     <button class="btn-ghost" data-act="focus-stop">End session</button></div>`;
 }
 
@@ -993,5 +977,16 @@ store.init();
 navigator.storage?.persist?.(); // ask the browser not to auto-clear our data when space is low
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e));
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').then((reg) => {
+    // an installed app can stay open for days: look for updates whenever it comes back to the front
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+  }).catch((e) => console.warn('SW', e));
+  // A new version took over: switch to it now instead of on the next open.
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) return; // first install, already up to date
+    const busy = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') || ui.modal;
+    if (busy) toast('✨ App updated', 'Refresh', () => location.reload());
+    else location.reload();
+  });
 }
