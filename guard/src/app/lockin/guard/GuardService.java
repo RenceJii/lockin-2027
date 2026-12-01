@@ -16,7 +16,8 @@ import android.view.accessibility.AccessibilityEvent;
 public class GuardService extends AccessibilityService {
   private final Handler h = new Handler(Looper.getMainLooper());
   private String last = "";
-  private long lastAct = 0, fallbackAt = 0;
+  private long lastAct = 0, fallbackAt = 0, lastCountedAt = 0;
+  private String lastCounted = "";
 
   @Override
   public void onAccessibilityEvent(AccessibilityEvent e) {
@@ -32,8 +33,13 @@ public class GuardService extends AccessibilityService {
     if (now - lastAct < 1500) return; // just reacted; not marked as seen, so the next change is checked again
     last = pkg;
     lastAct = now;
-    // the Home screen right after our own fallback isn't a new attempt; a social app always is
-    if (kind == Rules.Kind.SOCIAL || now - fallbackAt > 4000) Session.addAttempt(this);
+    // one attempt per escape: not the Home screen after our own fallback, not the same app still loading behind us
+    boolean repeat = pkg.equals(lastCounted) && now - lastCountedAt < 6000;
+    if (!repeat && (kind == Rules.Kind.SOCIAL || now - fallbackAt > 4000)) {
+      Session.addAttempt(this);
+      lastCounted = pkg;
+      lastCountedAt = now;
+    }
     Log.i("LockInGuard", "escape attempt: " + pkg + " (" + kind + ")");
 
     if (kind == Rules.Kind.SOCIAL) {
@@ -43,15 +49,26 @@ public class GuardService extends AccessibilityService {
       Session.vibrate(this, 250);
       open(MainActivity.class, null);
     }
-    // If Android didn't let us come to the front, leave via Home (always allowed); Home then bounces back here.
-    final long reactedAt = now;
+    nag(now, 1, kind == Rules.Kind.SOCIAL ? Rules.label(pkg) : null);
+  }
+
+  /**
+   * Until Lock In is back in front: buzz every 2 s and pull you back (up to 30 s).
+   * First retry: if Android didn't let us come to the front, leave via Home (always allowed); Home then bounces back.
+   */
+  private void nag(long reactedAt, int round, String blocked) {
     h.postDelayed(() -> {
-      if (Session.active(this) && Session.shownAt < reactedAt) {
+      if (!Session.active(this) || Session.shownAt >= reactedAt || round > 15) return;
+      Session.vibrate(this, 300);
+      if (round == 1) {
         Log.i("LockInGuard", "fallback: Home");
         fallbackAt = SystemClock.elapsedRealtime();
         performGlobalAction(GLOBAL_ACTION_HOME);
+      } else {
+        open(blocked != null ? BlockActivity.class : MainActivity.class, blocked);
       }
-    }, 1500);
+      nag(reactedAt, round + 1, blocked);
+    }, round == 1 ? 1500 : 2000);
   }
 
   private void open(Class<?> cls, String blocked) {

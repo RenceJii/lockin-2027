@@ -15,10 +15,11 @@ App: https://rencejii.github.io/lockin-2027/
    If asked, allow your browser to **install unknown apps**, then **Install**.
 2. Open **Lock In Guard** and tap the 3 steps it shows (Accessibility → Lock In Guard → On; Display over other apps; Battery).
 3. Huawei: Settings → Battery → **App launch** → Lock In Guard → **Manage manually** (all 3 on).
-4. In the Lock In app: ⚙️ → tick **Use Guard on this phone**.
+4. Huawei: Settings → Security → More settings → **Pin screen** → On, and **Require PIN to unpin** → On.
 
-From now on **🔒 Lock In** opens Guard. During a session:
-- your screen is pinned; opening TikTok/Facebook/Instagram/YouTube or anything else **vibrates and brings you back**
+From now on **🔒 Lock In** on your phone opens Guard automatically. During a session:
+- when asked to pin the screen, tap **Got it / OK** (Android asks every time; no app can skip that)
+- opening TikTok/Facebook/Instagram/YouTube or anything else **buzzes every 2 seconds and pulls you back** until you return, and pins the screen again
 - every escape attempt is counted and **saved to your history automatically** (Calendar shows "left 2×")
 - calls and the lock screen still work; **End early** unlocks after a 5-second wait
 

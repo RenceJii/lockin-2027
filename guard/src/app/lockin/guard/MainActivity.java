@@ -59,8 +59,13 @@ public class MainActivity extends Activity {
   @Override
   protected void onResume() {
     super.onResume();
-    Session.shownAt = android.os.SystemClock.elapsedRealtime();
-    render();
+    Session.shownAt = android.os.SystemClock.elapsedRealtime();    render();
+  }
+
+  @Override
+  public void onWindowFocusChanged(boolean focus) {
+    super.onWindowFocusChanged(focus);
+    if (focus) pin(); // the reliable moment: Guard is actually on screen
   }
 
   @Override
@@ -79,9 +84,17 @@ public class MainActivity extends Activity {
 
   private void begin(int minutes, String ret) {
     Session.start(this, minutes, ret);
-    try { startLockTask(); } catch (Exception ignored) { /* pinning refused: guard still bounces you back */ }
+    pin(); // also retried in onWindowFocusChanged
     Session.vibrate(this, 60);
     render();
+  }
+
+  private void pin() {
+    android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+    if (!Session.active(this) || !hasWindowFocus()) return;
+    if (am != null && am.getLockTaskModeState() != android.app.ActivityManager.LOCK_TASK_MODE_NONE) return; // already pinned
+    try { startLockTask(); } // Android asks you to confirm ("Got it") each time
+    catch (Exception e) { android.util.Log.i("LockInGuard", "pin refused: " + e); }
   }
 
   private void finishSession(boolean early) {

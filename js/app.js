@@ -543,6 +543,13 @@ function vModal() {
         <div class="row" style="margin-top:16px"><button type="button" class="grow" data-act="close">Cancel</button><button class="btn-acc grow">Save</button></div>
       </form>`;
   }
+  if (md.kind === 'guard-missing') {
+    body = `<h2>🔒 Install Lock In Guard</h2>
+      <p class="mute" style="margin:10px 0 16px">Phones don't let a website stop you from leaving. Guard can: it pins your screen, blocks TikTok, Facebook, Instagram and YouTube, and buzzes until you come back. One-time install, about 5 minutes.</p>
+      <a class="btn btn-acc btn-block" style="display:block;text-align:center;text-decoration:none;line-height:22px" href="guard/LockInGuard.apk" download>Download Lock In Guard</a>
+      <p class="mute small" style="margin:10px 0 0">After installing: open Guard, tap its 3 steps, then tap 🔒 Lock In here again.</p>
+      <button class="btn-ghost btn-block" style="margin-top:12px" data-act="focus-start" data-n="${md.n}" data-web="1">Start without blocking</button>`;
+  }
   if (md.kind === 'period') {
     const p = md.id ? store.get(md.id) : null;
     body = `<h2>${p ? 'Edit allowance period' : 'New allowance period'}</h2>
@@ -579,9 +586,8 @@ function vSettings() {
   return `<div class="row between"><h2>Settings</h2><button class="icon-btn" data-act="close" aria-label="Close">✕</button></div>
   <div class="card" style="margin-top:14px"><h3 style="margin-bottom:10px">Sync account</h3>${account}</div>
   <div class="card"><h3 style="margin-bottom:10px">Lock In Guard (Android)</h3>
-    <p class="mute small" style="margin-bottom:10px">A small app that blocks TikTok, Facebook, Instagram, YouTube and every other app during a focus session: the phone vibrates and brings you back.
-      <a href="guard/LockInGuard.apk" download style="color:var(--acc)">Download the app</a></p>
-    <label class="row" style="color:var(--tx);font-size:16px;margin:0"><input type="checkbox" data-act="guard-toggle" style="width:22px;min-height:22px" ${useGuard() ? 'checked' : ''}> Use Guard on this phone</label>
+    <p class="mute small">Blocks TikTok, Facebook, Instagram, YouTube and every other app during Lock In: your screen is pinned and the phone buzzes you back. On a phone, 🔒 Lock In opens it automatically.
+      <a href="guard/LockInGuard.apk" download style="color:var(--acc)">Download Lock In Guard</a></p>
   </div>
   <form class="card" data-form="settings">
     <h3 style="margin-bottom:10px">You & your 2027 goals</h3>
@@ -771,10 +777,6 @@ const actions = {
     if (!email) { msg.textContent = 'Type your email first.'; return; }
     try { await store.resetPassword(email); msg.textContent = 'Reset email sent. Check your inbox.'; } catch (e) { msg.textContent = authError(e); }
   },
-  'guard-toggle': (el) => {
-    if (el.checked) localStorage.setItem(GUARD_KEY, '1'); else localStorage.removeItem(GUARD_KEY);
-    toast(el.checked ? '🔒 Lock In now opens Guard' : 'Lock In runs in the app again');
-  },
   'cloud-backup': async (el) => {
     el.disabled = true; el.textContent = 'Backing up…';
     try { await store.backupToCloud(); ui.cloudList = null; toast('☁️ Backup saved'); }
@@ -804,13 +806,15 @@ const actions = {
   'focus-cancel': () => { ui.focusPick = false; renderLayer(); },
   'focus-start': (el) => {
     const n = Number(el.dataset.n);
-    if (useGuard()) {
-      // Android: the Guard app runs the session (pins the screen, blocks apps) and sends the result back
+    if (ON_ANDROID && !el.dataset.web) {
+      // Phone: Guard runs the session (pins the screen, blocks apps, buzzes) and sends the result back.
       ui.focusPick = false;
+      ui.modal = null;
       renderLayer();
-      location.href = `lockinguard://focus?m=${n}&ret=${encodeURIComponent(location.origin + location.pathname)}`;
+      openGuard(n);
       return;
     }
+    ui.modal = null;
     const top = L.sortTasks(store.all('task').filter((t) => t.date === today() && !t.done))[0];
     localStorage.setItem(FKEY, JSON.stringify({ end: Date.now() + n * 60000, minutes: n, start: Date.now(), task: top?.title || '', leaves: 0 }));
     ui.focusPick = false;
@@ -970,9 +974,22 @@ document.addEventListener('change', async (e) => {
 });
 
 // ---------- routing & boot ----------
-// Guard (Android app) setting is per device: on for the phone, off for the PC.
-const GUARD_KEY = 'lockin.useGuard';
-const useGuard = () => localStorage.getItem(GUARD_KEY) === '1';
+// On a phone, Lock In always goes through the Guard app: a website can't stop you from leaving, Guard can.
+const ON_ANDROID = /Android/i.test(navigator.userAgent);
+function openGuard(n) {
+  const base = location.origin + location.pathname;
+  // intent:// opens Guard; if it isn't installed the browser goes to the fallback (the install screen)
+  location.href = `intent://focus?m=${n}&ret=${encodeURIComponent(base)}#Intent;scheme=lockinguard;package=app.lockin.guard;` +
+    `S.browser_fallback_url=${encodeURIComponent(base + '#guard-missing?m=' + n)};end`;
+  // browsers without intent:// support: if we're still on screen 3 s later, Guard didn't open
+  let left = false;
+  const away = () => { left = true; };
+  document.addEventListener('visibilitychange', away, { once: true });
+  setTimeout(() => {
+    document.removeEventListener('visibilitychange', away);
+    if (!left && document.visibilityState === 'visible' && !ui.modal) { ui.modal = { kind: 'guard-missing', n }; renderLayer(); }
+  }, 3000);
+}
 
 // Result sent back by Guard: #guard-done?s=<start ms>&m=<minutes>&a=<escape attempts>
 function saveGuardResult(query) {
@@ -991,9 +1008,14 @@ function route() {
     pendingGuardResult = q;
     setTimeout(flushGuard, 0); // app already open and signed in
   }
+  let missing = null;
+  if (location.hash.startsWith('#guard-missing')) {
+    missing = Number(new URLSearchParams(location.hash.split('?')[1]).get('m')) || 25;
+    history.replaceState(null, '', location.pathname + '#today');
+  }
   const h = location.hash.slice(1);
   ui.tab = TABS.includes(h) ? h : 'today';
-  ui.modal = null;
+  ui.modal = missing ? { kind: 'guard-missing', n: missing } : null;
   ui.focusPick = false;
   layerPushed = false; // a tab change replaces any open sheet
   render();
