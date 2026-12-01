@@ -157,7 +157,9 @@ function vToday() {
   const focusMin = focusToday.reduce((a, f) => a + Number(f.minutes || 0), 0);
   const hr = new Date().getHours();
   const greet = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
-  const needBackup = store.state.mode === 'local' && all.length > 0 && Date.now() - (s.lastBackup || 0) > 7 * 864e5;
+  // local-only data: remind weekly; synced data: remind monthly to keep a file outside the cloud
+  const backupAge = Date.now() - (s.lastBackup || 0);
+  const needBackup = all.length > 0 && (store.state.mode === 'local' ? backupAge > 7 * 864e5 : backupAge > 30 * 864e5);
 
   return `
   <div class="top">
@@ -169,7 +171,7 @@ function vToday() {
   ${!s.name && !all.length ? `<div class="card" style="margin-bottom:12px"><h2>👋 Welcome!</h2>
     <p class="mute small" style="margin:6px 0 12px">Take 1 minute to set your name, goal weight and weekly workout target.</p>
     <button class="btn-acc btn-block" data-act="settings">Set my 2027 goals</button></div>` : ''}
-  ${needBackup ? `<div class="banner"><span>Your data is only on this device. Back it up.</span><button data-act="backup">Back up</button></div>` : ''}
+  ${needBackup ? `<div class="banner"><span>${store.state.mode === 'local' ? 'Your data is only on this device. Back it up.' : 'Monthly reminder: download a backup file.'}</span><button data-act="backup">Back up</button></div>` : ''}
 
   <div class="card hero">
     <div class="row between">
@@ -497,7 +499,7 @@ function vMoney() {
   const list = exps.filter((e) => e.periodId === p.id).sort((a, b) => (a.date === b.date ? (b.createdAt || 0) - (a.createdAt || 0) : a.date < b.date ? 1 : -1));
   const cats = Object.entries(s.byCategory).sort((a, b) => b[1] - a[1]);
   const maxCat = cats.length ? cats[0][1] : 1;
-  const past = periods.filter((x) => x.id !== p.id).sort((a, b) => (a.start < b.start ? 1 : -1));
+  const past = periods.filter((x) => x.id !== p.id).sort((a, b) => (a.start < b.start ? 1 : -1)).slice(0, 12); // older ones: Calendar
   return `
   <div class="top"><h1>Money</h1><span class="chip">${shortDate(p.start)} – ${shortDate(p.end)}</span></div>
   <div class="card hero">
@@ -597,8 +599,14 @@ function vSettings() {
     </div>
     <button class="btn-acc btn-block" style="margin-top:14px">Save</button>
   </form>
-  <div class="card"><h3 style="margin-bottom:10px">Backup</h3>
-    <p class="mute small" style="margin-bottom:10px">Download a copy of everything. Restoring merges the backup into your current data.${s.lastBackup ? ` Last backup: ${new Date(s.lastBackup).toLocaleDateString()}.` : ''}</p>
+  ${st.mode === 'cloud' ? `<div class="card"><h3 style="margin-bottom:10px">Cloud backups</h3>
+    <p class="mute small" style="margin-bottom:10px">A full copy is saved to your account automatically every week (newest 5 kept).
+      ${s.lastCloudBackup ? `Last: <b style="color:var(--tx)">${new Date(s.lastCloudBackup).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</b>.` : 'None yet.'}</p>
+    <div class="row"><button class="grow" data-act="cloud-backup">☁️ Back up now</button><button class="grow" data-act="cloud-list">Show backups</button></div>
+    ${ui.cloudList ? (ui.cloudList.length ? `<ul class="list" style="margin-top:8px">${ui.cloudList.map((b) => `<li class="item"><div class="grow"><div>${new Date(b.createdAt).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}</div><div class="mute small">${b.count} entries</div></div><button class="small" style="min-height:38px;padding:6px 12px" data-act="cloud-restore" data-id="${b.id}">Restore</button></li>`).join('')}</ul>` : '<p class="empty">No cloud backups yet.</p>') : ''}
+  </div>` : ''}
+  <div class="card"><h3 style="margin-bottom:10px">Backup file</h3>
+    <p class="mute small" style="margin-bottom:10px">Download a copy of everything to keep outside the app (do this monthly). Restoring merges the backup into your current data.${s.lastBackup ? ` Last backup: ${new Date(s.lastBackup).toLocaleDateString()}.` : ''}</p>
     <div class="row"><button class="grow" data-act="backup">⬇ Download backup</button><label class="btn grow" style="text-align:center;margin:0;color:var(--tx);font-size:16px;display:flex;align-items:center;justify-content:center">⬆ Restore<input id="restoreFile" type="file" accept=".json,application/json" hidden></label></div>
   </div>
   <div class="card small"><h3 style="margin-bottom:10px">Status</h3>
@@ -696,7 +704,7 @@ function toggleTask(id) {
 }
 
 const actions = {
-  settings: () => { ui.modal = { kind: 'settings' }; renderLayer(); },
+  settings: () => { ui.modal = { kind: 'settings' }; ui.cloudList = null; renderLayer(); },
   close: () => { ui.modal = null; renderLayer(); },
   'close-bg': (el, e) => { if (e.target === el) actions.close(); },
   'task-toggle': (el) => toggleTask(el.dataset.id),
@@ -768,6 +776,31 @@ const actions = {
     const msg = document.getElementById('authMsg');
     if (!email) { msg.textContent = 'Type your email first.'; return; }
     try { await store.resetPassword(email); msg.textContent = 'Reset email sent. Check your inbox.'; } catch (e) { msg.textContent = authError(e); }
+  },
+  'cloud-backup': async (el) => {
+    el.disabled = true; el.textContent = 'Backing up…';
+    try { await store.backupToCloud(); ui.cloudList = null; toast('☁️ Backup saved'); }
+    catch (e) { toast('Backup failed: ' + (navigator.onLine ? e.message : 'you are offline')); }
+    renderLayer();
+  },
+  'cloud-list': async (el) => {
+    el.disabled = true; el.textContent = 'Loading…';
+    try { ui.cloudList = await store.cloudBackups(); }
+    catch (e) { toast(navigator.onLine ? 'Could not load backups' : 'Go online to see cloud backups'); }
+    renderLayer();
+  },
+  'cloud-restore': async (el) => {
+    const b = ui.cloudList?.find((x) => x.id === el.dataset.id);
+    if (!b || !confirm(`Restore the backup from ${new Date(b.createdAt).toLocaleString()} (${b.count} entries)? It's merged into your current data; nothing newer is removed.`)) return;
+    el.disabled = true; el.textContent = 'Restoring…';
+    try {
+      const obj = await store.readCloudBackup(b.id);
+      const v = L.validateBackup(obj);
+      if (!v.ok) throw new Error(v.error);
+      store.importBackup(obj);
+      toast('Backup restored');
+    } catch (e) { toast('Restore failed: ' + e.message); }
+    renderLayer();
   },
   'focus-pick': () => { ui.focusPick = true; renderLayer(); },
   'focus-cancel': () => { ui.focusPick = false; renderLayer(); },

@@ -1,5 +1,5 @@
 // Offline support: serve the app from cache, update in the background.
-const CACHE = 'lockin-v5'; // bump on each release so phones drop old files
+const CACHE = 'lockin-v6'; // bump on each release so phones drop old files
 const SHELL = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
   'js/app.js', 'js/logic.js', 'js/store.js', 'js/firebase-config.js',

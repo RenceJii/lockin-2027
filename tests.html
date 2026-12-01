@@ -30,6 +30,7 @@ const tasks = [
 ];
 eq('sortTasks', L.sortTasks(tasks).map((t) => t.id), ['b', 'd', 'a', 'c']);
 eq('overdueTasks', L.overdueTasks(tasks, '2026-11-27').map((t) => t.id), ['d']);
+eq('overdueTasks ignores > 30 days old', L.overdueTasks([{ id: 'old', date: '2026-09-01', priority: 1 }, { id: 'new', date: '2026-11-01', priority: 1 }], '2026-11-27').map((t) => t.id), ['new']);
 
 // streak
 const act = [

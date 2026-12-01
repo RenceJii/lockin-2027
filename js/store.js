@@ -1,8 +1,17 @@
 // Storage: local-only (localStorage) or cloud (Firebase Auth + Firestore with offline cache).
+//
+// Built to stay cheap for years of daily use:
+// - On open, data comes from the on-device cache (0 server reads), then only records changed
+//   since the last sync are fetched (query on server-set `syncedAt`).
+// - Deletes are "soft" (deleted: true) so other devices learn about them through the same query.
+// - A full read happens only when this device has no cache yet (new phone, cleared browser).
 import { firebaseConfig } from './firebase-config.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
 const LOCAL_KEY = 'lockin.v1';
+const BACKUP_EVERY = 7 * 864e5; // automatic cloud backup once a week
+const BACKUPS_KEPT = 5;
+const PART_CHARS = 200000; // Firestore docs max 1 MB; multi-byte chars (₱, emoji) stay well under
 
 export const DEFAULT_SETTINGS = {
   name: '',
@@ -12,7 +21,8 @@ export const DEFAULT_SETTINGS = {
   targetDate: '2027-12-31',
   weeklyTarget: 4,
   currency: '₱',
-  lastBackup: 0,
+  lastBackup: 0, // last downloaded backup file
+  lastCloudBackup: 0, // last automatic cloud backup
 };
 
 export function createStore(onChange) {
@@ -21,13 +31,15 @@ export function createStore(onChange) {
     cloudAvailable: !!firebaseConfig,
     cloudError: '',
     user: null, // { uid, email }
-    syncing: false, // pending writes not yet on server
+    syncing: false, // writes not yet confirmed by the server
     ready: false,
   };
   let items = new Map();
   let settings = { ...DEFAULT_SETTINGS };
   let fb = null; // loaded SDK pieces
   let unsub = [];
+  let pending = 0;
+  let session = 0; // guards async work from a previous sign-in
 
   const notify = () => onChange && onChange();
 
@@ -35,7 +47,7 @@ export function createStore(onChange) {
   function loadLocal() {
     try {
       const raw = JSON.parse(localStorage.getItem(LOCAL_KEY) || '{}');
-      items = new Map((raw.items || []).map((i) => [i.id, i]));
+      items = new Map((raw.items || []).filter((i) => !i.deleted).map((i) => [i.id, i]));
       settings = { ...DEFAULT_SETTINGS, ...(raw.settings || {}) };
     } catch {
       items = new Map();
@@ -43,7 +55,11 @@ export function createStore(onChange) {
     }
   }
   function saveLocal() {
-    localStorage.setItem(LOCAL_KEY, JSON.stringify({ items: [...items.values()], settings }));
+    try {
+      localStorage.setItem(LOCAL_KEY, JSON.stringify({ items: [...items.values()], settings }));
+    } catch {
+      state.cloudError = 'This device is out of storage space. Sign in to sync, or download a backup.';
+    }
   }
 
   // ---------- cloud ----------
@@ -60,39 +76,94 @@ export function createStore(onChange) {
     return { auth: auth.getAuth(fApp), A: auth, db, F: fs };
   }
 
-  function itemsCol() {
-    return fb.F.collection(fb.db, 'users', state.user.uid, 'items');
+  const userPath = (...p) => ['users', state.user.uid, ...p];
+  const itemsCol = () => fb.F.collection(fb.db, ...userPath('items'));
+  const settingsDoc = () => fb.F.doc(fb.db, ...userPath('meta', 'settings'));
+  const backupsCol = () => fb.F.collection(fb.db, ...userPath('backups'));
+
+  // Track writes until the server confirms them (offline writes stay pending and sync later).
+  function track(promise) {
+    pending++;
+    state.syncing = true;
+    promise
+      .catch((e) => { console.warn('sync', e); state.cloudError = 'Some changes could not sync: ' + e.message; })
+      .finally(() => { pending--; state.syncing = pending > 0; notify(); });
   }
-  function settingsDoc() {
-    return fb.F.doc(fb.db, 'users', state.user.uid, 'meta', 'settings');
+  const stamp = (it) => ({ ...it, syncedAt: fb.F.serverTimestamp() });
+
+  // Merge server/cache documents into memory. Returns the newest syncedAt seen (ms).
+  function apply(docs) {
+    let newest = 0;
+    for (const d of docs) {
+      const it = d.data({ serverTimestamps: 'estimate' });
+      const ts = it.syncedAt?.toMillis?.() || 0;
+      if (ts > newest) newest = ts;
+      delete it.syncedAt;
+      if (it.deleted) items.delete(d.id);
+      else items.set(d.id, it);
+    }
+    return newest;
   }
 
-  async function migrateLocal(uid) {
+  function migrateLocal(uid) {
     const flag = 'lockin.migrated.' + uid;
     if (localStorage.getItem(flag)) return;
     loadLocal();
     const local = [...items.values()];
     for (let i = 0; i < local.length; i += 400) {
       const b = fb.F.writeBatch(fb.db);
-      for (const it of local.slice(i, i + 400)) b.set(fb.F.doc(itemsCol(), it.id), it);
-      b.commit().catch((e) => console.warn('migrate', e));
+      for (const it of local.slice(i, i + 400)) b.set(fb.F.doc(itemsCol(), it.id), stamp(it));
+      track(b.commit());
     }
-    if (local.length) fb.F.setDoc(settingsDoc(), settings, { merge: true }).catch(() => {});
+    // only settings changed on this device, so we don't overwrite goals set on another device with defaults
+    const changed = Object.fromEntries(Object.entries(settings).filter(([k, v]) => v !== DEFAULT_SETTINGS[k] && k !== 'lastCloudBackup'));
+    if (Object.keys(changed).length) track(fb.F.setDoc(settingsDoc(), changed, { merge: true }));
     localStorage.setItem(flag, '1');
     localStorage.removeItem(LOCAL_KEY);
   }
 
-  function startCloud(user) {
+  async function startCloud(user) {
+    const my = ++session;
     state.mode = 'cloud';
     state.user = { uid: user.uid, email: user.email };
+    state.cloudError = '';
     items = new Map();
     settings = { ...DEFAULT_SETTINGS };
     migrateLocal(user.uid);
+
+    // 1) Instant start from this device's cache (no server reads).
+    let since = 0;
+    try { since = apply((await fb.F.getDocsFromCache(itemsCol())).docs); } catch { /* no cache yet */ }
+    if (my !== session) return;
+    state.ready = true;
+    notify();
+
+    // 2) First time on this device (or cache cleared): read everything once and stamp old records.
+    const fullKey = 'lockin.fullsync.' + user.uid;
+    if (!since || !localStorage.getItem(fullKey)) {
+      try {
+        const snap = await fb.F.getDocs(itemsCol());
+        if (my !== session) return;
+        since = apply(snap.docs);
+        const unstamped = snap.docs.filter((d) => !d.data().syncedAt);
+        for (let i = 0; i < unstamped.length; i += 400) {
+          const b = fb.F.writeBatch(fb.db);
+          for (const d of unstamped.slice(i, i + 400)) b.set(d.ref, { syncedAt: fb.F.serverTimestamp() }, { merge: true });
+          track(b.commit());
+        }
+        localStorage.setItem(fullKey, '1');
+        notify();
+      } catch (e) {
+        state.cloudError = navigator.onLine ? 'Could not load your data: ' + e.message : '';
+        notify();
+      }
+    }
+
+    // 3) Live updates: only records changed after the last one we have (2-minute overlap for safety).
+    const from = fb.F.Timestamp.fromMillis(Math.max(0, since - 120000));
     unsub.push(
-      fb.F.onSnapshot(itemsCol(), { includeMetadataChanges: true }, (snap) => {
-        items = new Map(snap.docs.map((d) => [d.id, d.data()]));
-        state.syncing = snap.metadata.hasPendingWrites;
-        state.ready = true;
+      fb.F.onSnapshot(fb.F.query(itemsCol(), fb.F.where('syncedAt', '>', from)), (snap) => {
+        apply(snap.docChanges().map((c) => c.doc));
         notify();
       }, (e) => { state.cloudError = e.message; notify(); })
     );
@@ -102,9 +173,17 @@ export function createStore(onChange) {
         notify();
       }, () => {})
     );
+
+    // 4) Weekly automatic cloud backup.
+    setTimeout(() => {
+      if (my === session && navigator.onLine && items.size && Date.now() - (settings.lastCloudBackup || 0) > BACKUP_EVERY) {
+        api.backupToCloud().catch((e) => console.warn('auto backup', e));
+      }
+    }, 8000);
   }
 
   function stopCloud() {
+    session++;
     unsub.forEach((u) => u());
     unsub = [];
     state.mode = 'local';
@@ -140,18 +219,34 @@ export function createStore(onChange) {
       return items.get(id);
     },
     put(item) {
-      const it = { ...item, updatedAt: Date.now() };
+      const { deleted, ...rest } = item;
+      const it = { ...rest, updatedAt: Date.now() };
       items.set(it.id, it);
-      if (state.mode === 'cloud') {
-        fb.F.setDoc(fb.F.doc(itemsCol(), it.id), it).catch((e) => console.warn(e));
-      } else saveLocal();
+      if (state.mode === 'cloud') track(fb.F.setDoc(fb.F.doc(itemsCol(), it.id), stamp(it)));
+      else saveLocal();
       notify();
       return it;
     },
     remove(id) {
+      const it = items.get(id);
       items.delete(id);
-      if (state.mode === 'cloud') fb.F.deleteDoc(fb.F.doc(itemsCol(), id)).catch((e) => console.warn(e));
-      else saveLocal();
+      if (state.mode === 'cloud' && it) {
+        track(fb.F.setDoc(fb.F.doc(itemsCol(), id), stamp({ id, kind: it.kind, deleted: true, updatedAt: Date.now() })));
+      } else saveLocal();
+      notify();
+    },
+    // Many writes at once (restores): batched so a year of data is a handful of requests.
+    putMany(list) {
+      const now = Date.now();
+      const its = list.map(({ deleted, ...rest }) => ({ ...rest, updatedAt: now }));
+      its.forEach((it) => items.set(it.id, it));
+      if (state.mode === 'cloud') {
+        for (let i = 0; i < its.length; i += 400) {
+          const b = fb.F.writeBatch(fb.db);
+          for (const it of its.slice(i, i + 400)) b.set(fb.F.doc(itemsCol(), it.id), stamp(it));
+          track(b.commit());
+        }
+      } else saveLocal();
       notify();
     },
     getSettings() {
@@ -159,7 +254,7 @@ export function createStore(onChange) {
     },
     saveSettings(patch) {
       settings = { ...settings, ...patch };
-      if (state.mode === 'cloud') fb.F.setDoc(settingsDoc(), settings, { merge: true }).catch((e) => console.warn(e));
+      if (state.mode === 'cloud') track(fb.F.setDoc(settingsDoc(), settings, { merge: true }));
       else saveLocal();
       notify();
     },
@@ -180,9 +275,44 @@ export function createStore(onChange) {
     },
     importBackup(obj) {
       // merge: entries with the same id are replaced by the backup's copy
-      for (const it of obj.items) api.put(it);
+      api.putMany(obj.items);
       if (obj.settings) api.saveSettings(obj.settings);
     },
+
+    // ---- cloud backups: users/{uid}/backups/{id} + parts/{n} ----
+    async backupToCloud() {
+      const data = JSON.stringify(api.exportBackup());
+      const id = new Date().toISOString().replace(/[:.]/g, '-');
+      const parts = Math.ceil(data.length / PART_CHARS) || 1;
+      const ref = fb.F.doc(backupsCol(), id);
+      const b = fb.F.writeBatch(fb.db);
+      for (let i = 0; i < parts; i++) b.set(fb.F.doc(ref, 'parts', String(i)), { data: data.slice(i * PART_CHARS, (i + 1) * PART_CHARS) });
+      b.set(ref, { createdAt: Date.now(), count: items.size, parts });
+      await b.commit();
+      api.saveSettings({ lastCloudBackup: Date.now() });
+      // keep only the newest few
+      const list = await api.cloudBackups();
+      for (const old of list.slice(BACKUPS_KEPT)) {
+        const oref = fb.F.doc(backupsCol(), old.id);
+        const db = fb.F.writeBatch(fb.db);
+        for (let i = 0; i < old.parts; i++) db.delete(fb.F.doc(oref, 'parts', String(i)));
+        db.delete(oref);
+        await db.commit();
+      }
+      return id;
+    },
+    async cloudBackups() {
+      const snap = await fb.F.getDocs(backupsCol());
+      return snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => b.createdAt - a.createdAt);
+    },
+    async readCloudBackup(id) {
+      const ref = fb.F.doc(backupsCol(), id);
+      const meta = (await fb.F.getDoc(ref)).data();
+      let data = '';
+      for (let i = 0; i < meta.parts; i++) data += (await fb.F.getDoc(fb.F.doc(ref, 'parts', String(i)))).data().data;
+      return JSON.parse(data);
+    },
+
     storageWorks() {
       try {
         localStorage.setItem('lockin.test', '1');

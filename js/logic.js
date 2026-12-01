@@ -38,8 +38,10 @@ export function sortTasks(tasks) {
   );
 }
 
-export function overdueTasks(tasks, today) {
-  return sortTasks(tasks.filter((t) => !t.done && t.date < today));
+// Unfinished tasks from the last 30 days; older ones stay visible in the Calendar instead of piling up.
+export function overdueTasks(tasks, today, days = 30) {
+  const from = addDays(today, -days);
+  return sortTasks(tasks.filter((t) => !t.done && t.date < today && t.date >= from));
 }
 
 // Days where you finished at least one task or workout (or a focus session).
