@@ -1,5 +1,8 @@
 # Lock In 2027: setup guide
 
+**Live app:** https://rencejii.github.io/lockin-2027/
+(Firebase project `lockin-2027` and GitHub Pages are already set up; steps 1–2 below are done.)
+
 The app already works **right now in local-only mode** (data saved on one device).
 Do steps 1–3 to sync your phone and PC and install it.
 
