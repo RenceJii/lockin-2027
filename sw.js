@@ -1,5 +1,5 @@
 // Offline support: serve the app from cache, update in the background.
-const CACHE = 'lockin-v8'; // bump on each release so phones drop old files
+const CACHE = 'lockin-v9'; // bump on each release so phones drop old files
 const SHELL = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
   'js/app.js', 'js/logic.js', 'js/store.js', 'js/firebase-config.js',
@@ -11,18 +11,23 @@ const SDK_FILES = ['firebase-app.js', 'firebase-auth.js', 'firebase-firestore.js
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then(async (c) => {
-    await c.addAll(SHELL);
+    // cache: 'reload' skips the browser's HTTP cache (GitHub Pages allows 10 min), so a new version never stores old files
+    await c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })));
     // sync code saved on install too, so the app syncs offline right after installing (never blocks install)
     await c.addAll(SDK_FILES).catch(() => {});
   }).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+  e.waitUntil((async () => {
+    const old = (await caches.keys()).filter((k) => k !== CACHE);
+    await Promise.all(old.map((k) => caches.delete(k)));
+    await self.clients.claim();
+    // an older version was replaced (not a first install): tell open pages to switch now
+    if (old.some((k) => k.startsWith('lockin-'))) {
+      for (const c of await self.clients.matchAll({ type: 'window' })) c.postMessage('updated');
+    }
+  })());
 });
 
 self.addEventListener('fetch', (e) => {
@@ -46,7 +51,8 @@ self.addEventListener('fetch', (e) => {
       const isApp = req.mode === 'navigate' && /\/(index\.html)?$/.test(url.pathname);
       const key = isApp ? 'index.html' : req;
       const hit = await c.match(key, { ignoreSearch: true });
-      const net = fetch(req).then((res) => {
+      // a page request can't be copied with options, so fetch it by URL
+      const net = fetch(req.mode === 'navigate' ? req.url : req, { cache: 'no-cache' }).then((res) => {
         if (res.ok) c.put(key, res.clone());
         return res;
       }).catch(() => hit);

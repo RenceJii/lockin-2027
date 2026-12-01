@@ -978,14 +978,13 @@ store.init();
 navigator.storage?.persist?.(); // ask the browser not to auto-clear our data when space is low
 
 if ('serviceWorker' in navigator) {
-  const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').then((reg) => {
     // an installed app can stay open for days: look for updates whenever it comes back to the front
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
   }).catch((e) => console.warn('SW', e));
-  // A new version took over: switch to it now instead of on the next open.
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!hadController) return; // first install, already up to date
+  // sw.js sends 'updated' only when it replaced an older version: switch to it now, not on the next open
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    if (e.data !== 'updated') return;
     const busy = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') || ui.modal;
     if (busy) toast('✨ App updated', 'Refresh', () => location.reload());
     else location.reload();
