@@ -158,7 +158,8 @@ function vToday() {
   const hr = new Date().getHours();
   const greet = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
   // local-only data: remind weekly; synced data: remind monthly to keep a file outside the cloud
-  const backupAge = Date.now() - (s.lastBackup || 0);
+  // never backed up: count from the oldest entry, so there's no nag on day 1
+  const backupAge = Date.now() - (s.lastBackup || all.reduce((o, i) => Math.min(o, i.createdAt > 1e12 ? i.createdAt : o), Date.now()));
   const needBackup = all.length > 0 && (store.state.mode === 'local' ? backupAge > 7 * 864e5 : backupAge > 30 * 864e5);
 
   return `
