@@ -1,0 +1,93 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Lock In tests</title>
+<style>body{font:14px monospace;background:#111;color:#ddd;padding:16px}.ok{color:#5d5}.bad{color:#f66}</style></head>
+<body><h2>Logic tests</h2><div id="out"></div>
+<script type="module">
+import * as L from './js/logic.js';
+const out = document.getElementById('out');
+let pass = 0, fail = 0;
+function eq(name, got, want) {
+  const ok = JSON.stringify(got) === JSON.stringify(want);
+  ok ? pass++ : fail++;
+  out.insertAdjacentHTML('beforeend', `<div class="${ok ? 'ok' : 'bad'}">${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ` — got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`}</div>`);
+}
+
+// dates (local, not UTC)
+eq('todayStr local', L.todayStr(new Date(2026, 0, 1, 0, 30)), '2026-01-01');
+eq('addDays month rollover', L.addDays('2026-11-30', 1), '2026-12-01');
+eq('addDays year rollover', L.addDays('2026-12-31', 1), '2027-01-01');
+eq('daysBetween', L.daysBetween('2026-11-27', '2027-01-01'), 35);
+eq('weekStart Friday', L.weekStart('2026-11-27'), '2026-11-23');
+eq('weekStart Sunday', L.weekStart('2026-11-29'), '2026-11-23');
+eq('weekStart Monday', L.weekStart('2026-11-23'), '2026-11-23');
+
+// tasks
+const tasks = [
+  { id: 'a', kind: 'task', priority: 3, date: '2026-11-27', createdAt: 1 },
+  { id: 'b', kind: 'task', priority: 1, date: '2026-11-27', createdAt: 2 },
+  { id: 'c', kind: 'task', priority: 1, date: '2026-11-27', done: true, doneOn: '2026-11-27', createdAt: 3 },
+  { id: 'd', kind: 'task', priority: 2, date: '2026-11-25', createdAt: 4 },
+];
+eq('sortTasks', L.sortTasks(tasks).map((t) => t.id), ['b', 'd', 'a', 'c']);
+eq('overdueTasks', L.overdueTasks(tasks, '2026-11-27').map((t) => t.id), ['d']);
+
+// streak
+const act = [
+  { kind: 'task', done: true, doneOn: '2026-11-26' },
+  { kind: 'workout', done: true, date: '2026-11-25' },
+  { kind: 'focus', date: '2026-11-24' },
+  { kind: 'workout', done: false, date: '2026-11-23' },
+];
+eq('streak counts from yesterday when today empty', L.streak(act, '2026-11-27'), 3);
+eq('streak includes today', L.streak([...act, { kind: 'focus', date: '2026-11-27' }], '2026-11-27'), 4);
+eq('streak zero', L.streak([], '2026-11-27'), 0);
+
+// workouts
+const wo = [
+  { kind: 'workout', type: 'run', date: '2026-11-23', done: true, actualMin: 30, distanceKm: 5 },
+  { kind: 'workout', type: 'gym', date: '2026-11-29', done: true, plannedMin: 60 },
+  { kind: 'workout', type: 'pickleball', date: '2026-11-30', done: true, actualMin: 90 },
+  { kind: 'workout', type: 'run', date: '2026-11-27', done: false, plannedMin: 30 },
+];
+const ws = L.weekWorkoutStats(wo, '2026-11-27');
+eq('week count (Mon-Sun only, done only)', ws.count, 2);
+eq('week byType', ws.byType, { run: 1, pickleball: 0, gym: 1 });
+eq('week minutes', ws.minutes, 90);
+
+// weight
+const wt = [{ date: '2026-11-20', kg: 80 }, { date: '2026-11-22', kg: 79 }, { date: '2026-11-30', kg: 78 }];
+eq('movingAvg', L.movingAvg(wt).map((x) => x.avg), [80, 79.5, 78]);
+eq('weightProgress', L.weightProgress(wt, { goalKg: 70 }), { start: 80, current: 78, goal: 70, lost: 2, pct: 20, toGo: 8, last: '2026-11-30' });
+eq('weightProgress empty', L.weightProgress([], {}), null);
+
+// money
+const p = { id: 'p1', amount: 5000, start: '2026-11-01', end: '2026-11-30' };
+const ex = [
+  { periodId: 'p1', amount: 1000, category: 'Food', date: '2026-11-10' },
+  { periodId: 'p1', amount: 200, category: 'Transport', date: '2026-11-27' },
+  { periodId: 'other', amount: 999, category: 'Food', date: '2026-11-27' },
+];
+const s = L.periodSummary(p, ex, '2026-11-27');
+eq('period spent/left', [s.spent, s.left], [1200, 3800]);
+eq('period daysLeft includes today', s.daysLeft, 4);
+eq('period safePerDay', s.safePerDay, 950);
+eq('period spentToday', s.spentToday, 200);
+eq('period after end → 0 safe, no NaN', L.periodSummary(p, ex, '2026-12-05').safePerDay, 0);
+eq('period after end daysLeft 0', L.periodSummary(p, ex, '2026-12-05').daysLeft, 0);
+eq('safePerDay rounds down to whole', L.periodSummary({ ...p, amount: 3255 }, ex, '2026-11-27').safePerDay, 513);
+eq('overspent → 0 safe', L.periodSummary({ ...p, amount: 1000 }, ex, '2026-11-27').safePerDay, 0);
+eq('activePeriod picks containing', L.activePeriod([p, { id: 'p0', start: '2026-10-01', end: '2026-10-31' }], '2026-11-27').id, 'p1');
+eq('money format', L.money(1234.5), '₱1,234.5');
+eq('money negative', L.money(-50), '-₱50');
+
+// countdown
+eq('countdown before 2027', L.countdown2027('2026-11-27'), { label: 'days until 2027', days: 35 });
+eq('countdown in 2027', L.countdown2027('2027-12-31'), { label: 'days left in 2027', days: 1 });
+
+// backup
+eq('backup bad', L.validateBackup({ foo: 1 }).ok, false);
+eq('backup good', L.validateBackup({ app: 'lockin-2027', items: [{ id: 'x', kind: 'task' }] }).ok, true);
+eq('backup broken item', L.validateBackup({ app: 'lockin-2027', items: [{ kind: 'task' }] }).ok, false);
+
+out.insertAdjacentHTML('afterbegin', `<h3 id="summary" class="${fail ? 'bad' : 'ok'}">${pass} passed, ${fail} failed</h3>`);
+</script></body></html>
