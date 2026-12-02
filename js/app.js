@@ -1052,6 +1052,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 route();
+window.LockInApp?.ready?.(); // Android app: Today is drawn, the splash can fade out
 store.init();
 navigator.storage?.persist?.(); // ask the browser not to auto-clear our data when space is low
 
