@@ -603,13 +603,13 @@ function vSettings() {
     <button class="btn-acc btn-block" style="margin-top:14px">Save</button>
   </form>
   ${st.mode === 'cloud' ? `<div class="card"><h3 style="margin-bottom:10px">Cloud backups</h3>
-    <p class="mute small" style="margin-bottom:10px">A full copy is saved to your account automatically every week (newest 5 kept).
+    <p class="mute small" style="margin-bottom:10px">Every backup holds <b style="color:var(--tx)">all your data since day 1</b> (${store.all().length} entries now). A fresh copy is saved to your account every week; the newest 5 are kept.
       ${s.lastCloudBackup ? `Last: <b style="color:var(--tx)">${new Date(s.lastCloudBackup).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</b>.` : 'None yet.'}</p>
     <div class="row"><button class="grow" data-act="cloud-backup">☁️ Back up now</button><button class="grow" data-act="cloud-list">Show backups</button></div>
     ${ui.cloudList ? (ui.cloudList.length ? `<ul class="list" style="margin-top:8px">${ui.cloudList.map((b) => `<li class="item"><div class="grow"><div>${new Date(b.createdAt).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}</div><div class="mute small">${b.count} entries</div></div><button class="small" style="min-height:38px;padding:6px 12px" data-act="cloud-restore" data-id="${b.id}">Restore</button></li>`).join('')}</ul>` : '<p class="empty">No cloud backups yet.</p>') : ''}
   </div>` : ''}
   <div class="card"><h3 style="margin-bottom:10px">Backup file</h3>
-    <p class="mute small" style="margin-bottom:10px">Download a copy of everything to keep outside the app (do this monthly). Restoring merges the backup into your current data.${s.lastBackup ? ` Last backup: ${new Date(s.lastBackup).toLocaleDateString()}.` : ''}</p>
+    <p class="mute small" style="margin-bottom:10px">Download all your data since day 1 as one file to keep outside the app (do this monthly). Restoring merges the backup into your current data.${s.lastBackup ? ` Last backup: ${new Date(s.lastBackup).toLocaleDateString()}.` : ''}</p>
     <div class="row"><button class="grow" data-act="backup">⬇ Download backup</button><label class="btn grow" style="text-align:center;margin:0;color:var(--tx);font-size:16px;display:flex;align-items:center;justify-content:center">⬆ Restore<input id="restoreFile" type="file" accept=".json,application/json" hidden></label></div>
   </div>
   <div class="card small"><h3 style="margin-bottom:10px">Status</h3>
@@ -633,6 +633,10 @@ function vFocus(f) {
       <h1>🔒 Lock In</h1>
       <p class="why">Phone down. One thing. ${top ? `Your top task: <b style="color:var(--tx)">${esc(top.title)}</b>` : ''}</p>
       <div class="row" style="width:100%;max-width:360px">${[15, 25, 50].map((n) => `<button class="grow ${n === 25 ? 'btn-acc' : ''}" data-act="focus-start" data-n="${n}">${n} min</button>`).join('')}</div>
+      <form class="row" data-form="focus-custom" style="width:100%;max-width:360px">
+        <input id="fMin" type="number" inputmode="numeric" enterkeyhint="go" min="5" max="180" step="1" placeholder="Your own: 5–180 min" aria-label="Minutes" required>
+        <button class="btn-acc" style="flex:none">Start</button>
+      </form>
       <button class="btn-ghost" data-act="focus-cancel">Not now</button></div>`;
   }
   const leaves = f.leaves || 0;
@@ -861,6 +865,12 @@ function authError(e) {
 const val = (id) => document.getElementById(id)?.value.trim() ?? '';
 const clear = (...ids) => ids.forEach((id) => { const el = document.getElementById(id); if (el) el.value = ''; });
 const forms = {
+  'focus-custom': () => {
+    const n = Math.round(Number(val('fMin')));
+    if (!(n >= 5 && n <= 180)) return toast('Pick 5 to 180 minutes');
+    clear('fMin');
+    actions['focus-start']({ dataset: { n: String(n) } });
+  },
   task: () => {
     const title = val('taskTitle');
     if (!title) return;
