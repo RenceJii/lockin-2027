@@ -55,13 +55,8 @@ public final class Rules {
     }
   }
 
-  /** Only send results back to the Lock In web app, never to an arbitrary site from a link. */
-  public static boolean safeReturn(String url) {
-    return url != null && (url.startsWith("https://rencejii.github.io/lockin-2027/") || url.startsWith("http://localhost:8080/"));
-  }
-
-  public static String doneUrl(String ret, long start, int minutesDone, int attempts) {
-    String base = ret.contains("#") ? ret.substring(0, ret.indexOf('#')) : ret;
-    return base + "#guard-done?s=" + start + "&m=" + minutesDone + "&a=" + attempts;
+  /** What the app's screens read to save a session: #guard-done?s=<start ms>&m=<minutes>&a=<attempts> */
+  public static String doneHash(long start, int minutesDone, int attempts) {
+    return "guard-done?s=" + start + "&m=" + minutesDone + "&a=" + attempts;
   }
 }

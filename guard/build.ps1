@@ -21,7 +21,7 @@ Run "$jdk\java.exe" -cp "$out\test" RulesTest
 # 2. resources + manifest
 Run "$bt\aapt2.exe" compile --dir "$here\res" -o "$out\res.zip"
 Run "$bt\aapt2.exe" link -I $jar --manifest "$here\AndroidManifest.xml" --java "$out\gen" -o "$out\unsigned.apk" "$out\res.zip" `
-  --min-sdk-version 26 --target-sdk-version 34 --version-code 1 --version-name 1.0
+  --min-sdk-version 26 --target-sdk-version 34 --version-code 2 --version-name 2.0
 
 # 3. Java to dex
 $src = (Get-ChildItem "$here\src", "$out\gen" -Recurse -Filter *.java).FullName

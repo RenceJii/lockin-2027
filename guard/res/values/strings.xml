@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <string name="guard_desc">During a Lock In focus session, Lock In Guard notices when you open another app (like TikTok or Facebook), vibrates, and brings you back. It only sees which app is in front, never what is on your screen, and does nothing outside a session.</string>
+  <string name="guard_desc">During a Lock In focus session, Lock In notices when you open another app (like TikTok or Facebook), vibrates, and brings you back. It only sees which app is in front, never what is on your screen, and does nothing outside a session.</string>
 </resources>

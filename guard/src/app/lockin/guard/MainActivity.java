@@ -19,7 +19,6 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 public class MainActivity extends Activity {
-  static final String WEB = "https://rencejii.github.io/lockin-2027/";
   static final int BG = 0xFF0B0D10, CARD = 0xFF14171C, TX = 0xFFEEF1F5, MUTE = 0xFF8D96A5, ACC = 0xFFC6F432, INK = 0xFF121600;
 
   private final Handler h = new Handler(Looper.getMainLooper());
@@ -59,7 +58,11 @@ public class MainActivity extends Activity {
   @Override
   protected void onResume() {
     super.onResume();
-    Session.shownAt = android.os.SystemClock.elapsedRealtime();    render();
+    Session.shownAt = android.os.SystemClock.elapsedRealtime();
+    // permissions just finished: start the session you asked for before setup
+    int pending = Session.takePending(this);
+    if (pending > 0 && ready() && !Session.active(this)) { begin(pending); return; }
+    render();
   }
 
   @Override
@@ -74,16 +77,20 @@ public class MainActivity extends Activity {
     h.removeCallbacks(tick);
   }
 
-  /** lockinguard://focus?m=25&ret=<Lock In web address> — sent by the web app's Lock In button. */
+  /** Started by the app's 🔒 Lock In button (extra "minutes") or the website's lockinguard://focus?m=25 link. */
   private void handleLink(Intent i) {
-    Uri u = i == null ? null : i.getData();
-    if (u == null || !"focus".equals(u.getHost()) || Session.active(this)) return;
-    if (!ready()) return; // setup first; render() shows what's missing
-    begin(Rules.minutes(u.getQueryParameter("m")), u.getQueryParameter("ret"));
+    if (i == null || Session.active(this)) return;
+    Uri u = i.getData();
+    int m = i.getIntExtra("minutes", 0);
+    if (m <= 0 && u != null && "focus".equals(u.getHost())) m = Rules.minutes(u.getQueryParameter("m"));
+    if (m <= 0) return;
+    m = Rules.minutes(String.valueOf(m));
+    if (!ready()) { Session.setPending(this, m); return; } // setup first; starts by itself afterwards
+    begin(m);
   }
 
-  private void begin(int minutes, String ret) {
-    Session.start(this, minutes, ret);
+  private void begin(int minutes) {
+    Session.start(this, minutes);
     pin(); // also retried in onWindowFocusChanged
     Session.vibrate(this, 60);
     render();
@@ -106,7 +113,7 @@ public class MainActivity extends Activity {
   private void render() {
     h.removeCallbacks(tick);
     root.removeAllViews();
-    text("🔒 Lock In Guard", 26, TX, true);
+    text("🔒 Lock In", 26, TX, true);
 
     if (!ready()) { setupScreen(); return; }
 
@@ -126,7 +133,7 @@ public class MainActivity extends Activity {
     gap(24);
     for (int m : new int[] {15, 25, 50}) {
       Button b = button(m + " minutes", m == 25);
-      b.setOnClickListener(v -> begin(m, ""));
+      b.setOnClickListener(v -> begin(m));
       gap(10);
     }
     gap(18);
@@ -151,28 +158,28 @@ public class MainActivity extends Activity {
     return (int) Math.max(0, (Session.endedAt(this) - Session.start(this)) / 60000);
   }
 
-  /** Opens the Lock In web app with the result; it saves minutes + escape attempts to your history. */
+  /** Back to your Today screen inside the app, which saves minutes + escape attempts to your history. */
   private void report() {
     Session.markReported(this);
     Session.vibratePattern(this, new long[] {0, 200, 100, 200});
-    String ret = Session.ret(this);
-    String url = Rules.doneUrl(ret.isEmpty() ? WEB : ret, Session.start(this), lastMinutes(), Session.attempts(this));
-    try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) { /* no browser */ }
-    render();
+    startActivity(new Intent(this, WebActivity.class)
+        .putExtra("hash", Rules.doneHash(Session.start(this), lastMinutes(), Session.attempts(this)))
+        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+    finish();
   }
 
   private void setupScreen() {
     gap(6);
-    text("3 one-time permissions so Guard can bring you back. It only sees which app is open, never what's on screen.", 15, MUTE, false);
+    text("3 one-time permissions so Lock In can bring you back. It only sees which app is open, never what's on screen.", 15, MUTE, false);
     gap(18);
-    step(a11yOn(), "1. Turn on Lock In Guard", "Accessibility → Downloaded/Installed services → Lock In Guard → On",
+    step(a11yOn(), "1. Turn on Lock In", "Accessibility → Downloaded/Installed services → Lock In → On",
         () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-    step(Settings.canDrawOverlays(this), "2. Allow display over other apps", "Lets Guard show the 'Locked in' screen",
+    step(Settings.canDrawOverlays(this), "2. Allow display over other apps", "Lets Lock In show the 'Locked in' screen",
         () -> startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))));
-    step(batteryOk(), "3. Don't let the phone stop Guard", "Battery → allow / don't optimize",
+    step(batteryOk(), "3. Don't let the phone stop Lock In", "Battery → allow / don't optimize",
         () -> startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))));
     gap(12);
-    text("Huawei: also Settings → Battery → App launch → Lock In Guard → Manage manually (all 3 on).", 13, MUTE, false);
+    text("Huawei: also Settings → Battery → App launch → Lock In → Manage manually (all 3 on).", 13, MUTE, false);
   }
 
   private void step(boolean done, String title, String hint, Runnable go) {

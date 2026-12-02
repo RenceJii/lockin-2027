@@ -37,10 +37,7 @@ public class RulesTest {
     eq("minutes ok", Rules.minutes("50"), 50);
     eq("minutes junk", Rules.minutes("abc"), 25);
     eq("minutes too big", Rules.minutes("9999"), 25);
-    eq("safe return", Rules.safeReturn("https://rencejii.github.io/lockin-2027/"), true);
-    eq("unsafe return", Rules.safeReturn("https://evil.example/"), false);
-    eq("doneUrl", Rules.doneUrl("https://rencejii.github.io/lockin-2027/#today", 123, 25, 2),
-       "https://rencejii.github.io/lockin-2027/#guard-done?s=123&m=25&a=2");
+    eq("doneHash", Rules.doneHash(123, 25, 2), "guard-done?s=123&m=25&a=2");
     System.out.println(pass + " passed, " + fail + " failed");
     if (fail > 0) System.exit(1);
   }
