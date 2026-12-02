@@ -564,7 +564,7 @@ function vModal() {
 function vSettings() {
   const s = S();
   const st = store.state;
-  const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const installed = !!window.LockInApp || matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const swReady = !!navigator.serviceWorker?.controller;
   let account;
   if (st.mode === 'cloud') {
@@ -585,10 +585,10 @@ function vSettings() {
   }
   return `<div class="row between"><h2>Settings</h2><button class="icon-btn" data-act="close" aria-label="Close">✕</button></div>
   <div class="card" style="margin-top:14px"><h3 style="margin-bottom:10px">Sync account</h3>${account}</div>
-  <div class="card"><h3 style="margin-bottom:10px">Lock In Guard (Android)</h3>
-    <p class="mute small">Blocks TikTok, Facebook, Instagram, YouTube and every other app during Lock In: your screen is pinned and the phone buzzes you back. On a phone, 🔒 Lock In opens it automatically.
-      <a href="guard/" target="_blank" rel="noopener" style="color:var(--acc)">Get Lock In Guard</a></p>
-  </div>
+  ${window.LockInApp ? '' : `<div class="card"><h3 style="margin-bottom:10px">Lock In for Android</h3>
+    <p class="mute small">The Android app blocks TikTok, Facebook, Instagram, YouTube and every other app during Lock In: your screen is pinned and the phone buzzes you back.
+      <a href="guard/" target="_blank" rel="noopener" style="color:var(--acc)">Get the app</a></p>
+  </div>`}
   <form class="card" data-form="settings">
     <h3 style="margin-bottom:10px">You & your 2027 goals</h3>
     <div class="field"><label for="sName">Your name</label><input id="sName" maxlength="30" value="${esc(s.name)}"></div>
@@ -759,10 +759,18 @@ const actions = {
   },
   backup: () => {
     const data = store.exportBackup();
+    const name = `lockin-backup-${today()}.json`;
+    if (window.LockInApp) {
+      // the Android app saves straight into the phone's Download folder
+      const where = window.LockInApp.saveFile(name, JSON.stringify(data, null, 1));
+      if (!where) return toast('Could not save the backup');
+      store.saveSettings({ lastBackup: Date.now() });
+      return toast('Saved to ' + where);
+    }
     const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `lockin-backup-${today()}.json`;
+    a.download = name;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -806,6 +814,14 @@ const actions = {
   'focus-cancel': () => { ui.focusPick = false; renderLayer(); },
   'focus-start': (el) => {
     const n = Number(el.dataset.n);
+    if (window.LockInApp) {
+      // inside the Lock In Android app: the focus lock runs natively, no browser involved
+      ui.focusPick = false;
+      ui.modal = null;
+      renderLayer();
+      window.LockInApp.focus(n);
+      return;
+    }
     if (ON_ANDROID && !el.dataset.web) {
       // Phone: Guard runs the session (pins the screen, blocks apps, buzzes) and sends the result back.
       ui.focusPick = false;
