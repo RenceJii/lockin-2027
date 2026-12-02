@@ -141,6 +141,8 @@ public class WebActivity extends Activity {
   protected void onResume() {
     super.onResume();
     web.onResume();
+    web.evaluateJavascript("window.dispatchEvent(new Event('focus'))", null); // back in front: new day? refresh
+
     // a session still running (e.g. you came back via the launcher): go straight back to the lock
     if (Session.active(this)) startActivity(new Intent(this, MainActivity.class));
   }

@@ -1050,16 +1050,25 @@ function route() {
 window.addEventListener('hashchange', route);
 window.addEventListener('online', () => scheduleRender());
 window.addEventListener('offline', () => scheduleRender());
-// refresh "today" when the app comes back after midnight
+// New day at 12:00 AM: move every "today" view forward and redraw (streak, date, countdown, lists).
 let lastDay = today();
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && today() !== lastDay) {
-    if (ui.day.tasks === lastDay) ui.day.tasks = today();
-    if (ui.day.workouts === lastDay) ui.day.workouts = today();
-    lastDay = today();
-    render();
-  }
-});
+function checkNewDay() {
+  const t = today();
+  if (t === lastDay) return;
+  for (const k of ['tasks', 'workouts']) if (ui.day[k] === lastDay) ui.day[k] = t;
+  if (ui.calDay === lastDay) { ui.calDay = t; ui.calMonth = t.slice(0, 7); }
+  lastDay = t;
+  scheduleRender();
+}
+(function atMidnight() {
+  const now = new Date();
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1);
+  setTimeout(() => { checkNewDay(); atMidnight(); }, next - now);
+})();
+setInterval(checkNewDay, 30000); // backup: timers pause while the phone sleeps
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkNewDay(); });
+window.addEventListener('focus', checkNewDay);
+window.addEventListener('pageshow', checkNewDay);
 
 route();
 window.LockInApp?.ready?.(); // Android app: Today is drawn, the splash can fade out
