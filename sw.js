@@ -1,5 +1,5 @@
 // Offline support: serve the app from cache, update in the background.
-const CACHE = 'lockin-v11'; // bump on each release so phones drop old files
+const CACHE = 'lockin-v12'; // bump on each release so phones drop old files
 const SHELL = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
   'js/app.js', 'js/logic.js', 'js/store.js', 'js/firebase-config.js',
@@ -48,7 +48,8 @@ self.addEventListener('fetch', (e) => {
   if (url.origin === location.origin) {
     e.respondWith(caches.open(CACHE).then(async (c) => {
       // the app's start page ('./' or index.html, any #tab) is stored once as index.html; other pages as themselves
-      const isApp = req.mode === 'navigate' && /\/(index\.html)?$/.test(url.pathname);
+      const root = new URL('./', self.location).pathname; // folder sw.js lives in, e.g. /lockin-2027/
+      const isApp = req.mode === 'navigate' && (url.pathname === root || url.pathname === root + 'index.html');
       const key = isApp ? 'index.html' : req;
       const hit = await c.match(key, { ignoreSearch: true });
       // a page request can't be copied with options, so fetch it by URL

@@ -11,7 +11,7 @@ App: https://rencejii.github.io/lockin-2027/
 6. Install **Lock In Guard** (blocks social apps during focus), see below.
 
 ## Lock In Guard (phone only, 5 minutes, once)
-1. On your phone open **https://rencejii.github.io/lockin-2027/guard/LockInGuard.apk** → Download → Open.
+1. On your phone open **https://rencejii.github.io/lockin-2027/guard/** in Huawei Browser or Edge → **Download Lock In Guard** → Open.
    If asked, allow your browser to **install unknown apps**, then **Install**.
 2. Open **Lock In Guard** and tap the 3 steps it shows (Accessibility → Lock In Guard → On; Display over other apps; Battery).
 3. Huawei: Settings → Battery → **App launch** → Lock In Guard → **Manage manually** (all 3 on).

@@ -546,7 +546,7 @@ function vModal() {
   if (md.kind === 'guard-missing') {
     body = `<h2>🔒 Install Lock In Guard</h2>
       <p class="mute" style="margin:10px 0 16px">Phones don't let a website stop you from leaving. Guard can: it pins your screen, blocks TikTok, Facebook, Instagram and YouTube, and buzzes until you come back. One-time install, about 5 minutes.</p>
-      <a class="btn btn-acc btn-block" style="display:block;text-align:center;text-decoration:none;line-height:22px" href="guard/LockInGuard.apk" download>Download Lock In Guard</a>
+      <a class="btn btn-acc btn-block" style="display:block;text-align:center;text-decoration:none;line-height:22px" href="guard/" target="_blank" rel="noopener">Get Lock In Guard</a>
       <p class="mute small" style="margin:10px 0 0">After installing: open Guard, tap its 3 steps, then tap 🔒 Lock In here again.</p>
       <button class="btn-ghost btn-block" style="margin-top:12px" data-act="focus-start" data-n="${md.n}" data-web="1">Start without blocking</button>`;
   }
@@ -587,7 +587,7 @@ function vSettings() {
   <div class="card" style="margin-top:14px"><h3 style="margin-bottom:10px">Sync account</h3>${account}</div>
   <div class="card"><h3 style="margin-bottom:10px">Lock In Guard (Android)</h3>
     <p class="mute small">Blocks TikTok, Facebook, Instagram, YouTube and every other app during Lock In: your screen is pinned and the phone buzzes you back. On a phone, 🔒 Lock In opens it automatically.
-      <a href="guard/LockInGuard.apk" download style="color:var(--acc)">Download Lock In Guard</a></p>
+      <a href="guard/" target="_blank" rel="noopener" style="color:var(--acc)">Get Lock In Guard</a></p>
   </div>
   <form class="card" data-form="settings">
     <h3 style="margin-bottom:10px">You & your 2027 goals</h3>
