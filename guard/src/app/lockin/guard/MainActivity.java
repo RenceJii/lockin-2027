@@ -66,12 +66,6 @@ public class MainActivity extends Activity {
   }
 
   @Override
-  public void onWindowFocusChanged(boolean focus) {
-    super.onWindowFocusChanged(focus);
-    if (focus) pin(); // the reliable moment: Guard is actually on screen
-  }
-
-  @Override
   protected void onPause() {
     super.onPause();
     h.removeCallbacks(tick);
@@ -90,23 +84,15 @@ public class MainActivity extends Activity {
   }
 
   private void begin(int minutes) {
+    // No screen pinning: Android asks "Pin app?" every time, and unpinning locks Huawei phones.
+    // GuardService already buzzes and pulls you back from any other app within ~1 s.
     Session.start(this, minutes);
-    pin(); // also retried in onWindowFocusChanged
     Session.vibrate(this, 60);
     render();
   }
 
-  private void pin() {
-    android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
-    if (!Session.active(this) || !hasWindowFocus()) return;
-    if (am != null && am.getLockTaskModeState() != android.app.ActivityManager.LOCK_TASK_MODE_NONE) return; // already pinned
-    try { startLockTask(); } // Android asks you to confirm ("Got it") each time
-    catch (Exception e) { android.util.Log.i("LockInGuard", "pin refused: " + e); }
-  }
-
   private void finishSession(boolean early) {
     if (early) Session.stop(this);
-    try { stopLockTask(); } catch (Exception ignored) {}
   }
 
   // ---------- screens ----------
